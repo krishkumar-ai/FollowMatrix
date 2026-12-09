@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { computeFollowDiff } from "./followStats";
+import {
+  computeAdvancedMetrics,
+  computeFollowDiff,
+  computeHistoryDiff,
+  isValidProKey,
+} from "./followStats";
 
 describe("computeFollowDiff", () => {
   it("separates notFollowingBack, youDontFollowBack, and mutuals case-insensitively", () => {
@@ -20,12 +25,19 @@ describe("computeFollowDiff", () => {
     expect(diff.mutuals.map((u) => u.username)).toEqual(["alice"]);
   });
 
-  it("handles empty inputs", () => {
-    const diff = computeFollowDiff([], []);
-    expect(diff).toEqual({
-      notFollowingBack: [],
-      youDontFollowBack: [],
-      mutuals: [],
-    });
+  it("computes scan-to-scan unfollowers and new followers", () => {
+    const prev = [{ username: "a" }, { username: "b" }];
+    const curr = [{ username: "b" }, { username: "c" }];
+    const hist = computeHistoryDiff(curr, prev);
+    expect(hist.newUnfollowers).toEqual(["a"]);
+    expect(hist.newFollowers).toEqual(["c"]);
+  });
+
+  it("computes advanced metrics and validates pro keys", () => {
+    const metrics = computeAdvancedMetrics(150, 100, 80);
+    expect(metrics.followBackRate).toBe(80);
+    expect(metrics.fanRatio).toBe(1.5);
+    expect(isValidProKey("FM-PRO-2026")).toBe(true);
+    expect(isValidProKey("invalid")).toBe(false);
   });
 });

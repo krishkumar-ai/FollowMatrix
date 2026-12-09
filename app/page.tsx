@@ -2,50 +2,92 @@ import Link from "next/link";
 
 export default function Home() {
   return (
-    <main className="max-w-2xl mx-auto px-6 py-16">
-      <h1 className="text-4xl font-bold bg-gradient-to-r from-ig1 via-ig2 to-ig3 bg-clip-text text-transparent">
-        FOLLOWMATRIX
-      </h1>
-      <p className="text-gray-400 mt-2">
-        See who doesn&apos;t follow you back &amp; who you don&apos;t follow back on Instagram —
-        100% locally inside the Chrome extension, with a 3D galaxy and zero tab switching.
-      </p>
-
-      <div className="mt-10 border border-white/10 rounded-xl p-6 bg-white/5">
-        <h2 className="font-semibold text-lg mb-2">Step 1 — Download &amp; load the extension</h2>
-        <p className="text-sm text-gray-400 mb-4">
-          Download the standalone extension zip, extract it, open{" "}
-          <code>chrome://extensions</code>, enable <b>Developer mode</b>, and click{" "}
-          <b>Load unpacked</b>.
+    <main className="max-w-4xl mx-auto px-6 py-14">
+      <div className="text-center max-w-2xl mx-auto">
+        <span className="inline-block px-3 py-1 rounded-full text-xs font-semibold border border-white/15 bg-white/5 text-gray-300 mb-4">
+          100% Browser-Local · No Password Required
+        </span>
+        <h1 className="text-4xl sm:text-5xl font-extrabold bg-gradient-to-r from-ig1 via-ig2 to-ig3 bg-clip-text text-transparent">
+          FOLLOWMATRIX
+        </h1>
+        <p className="text-gray-400 mt-3 text-sm sm:text-base">
+          See who doesn&apos;t follow you back &amp; who you don&apos;t follow back right
+          inside your Chrome extension or web dashboard — with Free Bar Charts and Pro
+          3D Vortex Analytics.
         </p>
-        <a
-          href="/followmatrix-extension.zip"
-          download
-          className="inline-block px-4 py-2 rounded-lg bg-gradient-to-r from-ig1 via-ig2 to-ig3 font-semibold text-sm"
-        >
-          Download Extension (.zip)
-        </a>
+
+        <div className="flex flex-wrap items-center justify-center gap-3 mt-7">
+          <a
+            href="/followmatrix-extension.zip"
+            download
+            className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-ig1 via-ig2 to-ig3 font-semibold text-sm text-white shadow-lg"
+          >
+            Download Chrome Extension (.zip)
+          </a>
+          <Link
+            href="/dashboard"
+            prefetch={true}
+            className="px-5 py-2.5 rounded-xl border border-white/20 text-sm font-semibold hover:bg-white/10"
+          >
+            Open Interactive Dashboard →
+          </Link>
+        </div>
       </div>
 
-      <div className="mt-6 border border-white/10 rounded-xl p-6 bg-white/5">
-        <h2 className="font-semibold text-lg mb-2">Step 2 — Sync &amp; view 3D dashboard inside the extension</h2>
-        <p className="text-sm text-gray-400 mb-4">
-          Log in to <code>instagram.com</code> in Chrome, click the <b>FOLLOWMATRIX</b>{" "}
-          extension icon, and hit <b>Sync Instagram</b>. Your 3D Galaxy,{" "}
-          <b>Don&apos;t follow back</b>, and <b>You don&apos;t follow back</b> lists open right
-          inside the popup (or pin them to Chrome&apos;s Side Panel) — no server, no tokens,
-          and no tab switching required.
-        </p>
-        <Link
-          href="/dashboard"
-          className="inline-block px-4 py-2 rounded-lg border border-white/20 text-sm font-semibold hover:bg-white/10"
-        >
-          Web Dashboard (Legacy) →
-        </Link>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-12">
+        <div className="border border-white/15 rounded-2xl p-6 bg-white/[0.03] flex flex-col justify-between">
+          <div>
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-bold">FREE VERSION</h2>
+              <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                ₹0 / month
+              </span>
+            </div>
+            <ul className="mt-4 space-y-2.5 text-sm text-gray-300">
+              <li>• Basic follower vs following comparison</li>
+              <li>• 5 scans per month (limited checks)</li>
+              <li>• Clean comparison bar graph</li>
+              <li>• 1 Instagram account profile</li>
+              <li>• Runs locally inside Chrome extension</li>
+            </ul>
+          </div>
+          <a
+            href="/followmatrix-extension.zip"
+            download
+            className="mt-6 text-center px-4 py-2 rounded-lg border border-white/20 text-sm font-semibold hover:bg-white/10"
+          >
+            Start Free
+          </a>
+        </div>
+
+        <div className="border border-amber-500/40 rounded-2xl p-6 bg-gradient-to-b from-amber-500/10 to-white/[0.02] flex flex-col justify-between">
+          <div>
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-bold">PRO VERSION</h2>
+              <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/40">
+                ₹99 – ₹199
+              </span>
+            </div>
+            <ul className="mt-4 space-y-2.5 text-sm text-gray-200">
+              <li>• Unlimited monthly scans</li>
+              <li>• Crazy 3D Vortex, DNA Helix &amp; Matrix Tower</li>
+              <li>• Previous scan history &amp; new unfollowers diff</li>
+              <li>• Download dated PDF analytics reports</li>
+              <li>• Multiple Instagram account profiles</li>
+              <li>• Detailed dashboard + 5 custom themes</li>
+            </ul>
+          </div>
+          <Link
+            href="/dashboard"
+            className="mt-6 text-center px-4 py-2 rounded-lg bg-gradient-to-r from-amber-500 to-rose-500 text-sm font-bold text-white"
+          >
+            Preview Pro Dashboard →
+          </Link>
+        </div>
       </div>
 
-      <footer className="mt-8 text-xs text-gray-500 flex items-center justify-between">
-        <span>FOLLOWMATRIX — 100% local in-browser analysis</span>
+      <footer className="mt-12 text-xs text-gray-500 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-6">
+        <span>FOLLOWMATRIX — No Instagram password ever leaves your browser</span>
         <Link href="/privacy" className="underline hover:text-gray-300">
           Privacy Policy
         </Link>

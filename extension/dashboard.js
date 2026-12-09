@@ -1,9 +1,19 @@
-const SNAPSHOT_KEY = "followmatrix_snapshot";
+const FREE_LIMIT = 5;
 
 const syncBtn = document.getElementById("syncBtn");
 const sidePanelBtn = document.getElementById("sidePanelBtn");
+const upgradeBtn = document.getElementById("upgradeBtn");
+const teaserUpgradeBtn = document.getElementById("teaserUpgradeBtn");
+const planBadge = document.getElementById("planBadge");
 const statusBar = document.getElementById("statusBar");
 const syncedAtText = document.getElementById("syncedAtText");
+
+const profileSelect = document.getElementById("profileSelect");
+const proToolbar = document.getElementById("proToolbar");
+const themeSelect = document.getElementById("themeSelect");
+const historySelect = document.getElementById("historySelect");
+const pdfBtn = document.getElementById("pdfBtn");
+const switchFreeBtn = document.getElementById("switchFreeBtn");
 
 const statFollowers = document.getElementById("statFollowers");
 const statFollowing = document.getElementById("statFollowing");
@@ -11,24 +21,41 @@ const statNotFollowingBack = document.getElementById("statNotFollowingBack");
 const statYouDontFollowBack = document.getElementById("statYouDontFollowBack");
 const statMutuals = document.getElementById("statMutuals");
 
-const tabNfbCount = document.getElementById("tabNfbCount");
-const tabYdfbCount = document.getElementById("tabYdfbCount");
-const tabMutCount = document.getElementById("tabMutCount");
+const proAnalytics = document.getElementById("proAnalytics");
+const metricFollowBackRate = document.getElementById("metricFollowBackRate");
+const metricReciprocity = document.getElementById("metricReciprocity");
+const metricFanRatio = document.getElementById("metricFanRatio");
+const historyDiffBox = document.getElementById("historyDiffBox");
 
+const barCard = document.getElementById("barCard");
+const barSubtitle = document.getElementById("barSubtitle");
+const proTeaser = document.getElementById("proTeaser");
+const galaxySection = document.getElementById("galaxySection");
 const galaxyCanvas = document.getElementById("galaxyCanvas");
 const galaxyTooltip = document.getElementById("galaxyTooltip");
 const emptyState = document.getElementById("emptyState");
 
+const tabNfbCount = document.getElementById("tabNfbCount");
+const tabYdfbCount = document.getElementById("tabYdfbCount");
+const tabMutCount = document.getElementById("tabMutCount");
 const searchInput = document.getElementById("searchInput");
 const copyBtn = document.getElementById("copyBtn");
 const userList = document.getElementById("userList");
 const tabButtons = Array.from(document.querySelectorAll(".tab"));
+const modePills = Array.from(document.querySelectorAll(".mode-pill"));
 
-let currentSnapshot = null;
+const proModal = document.getElementById("proModal");
+const licenseInput = document.getElementById("licenseInput");
+const licenseErr = document.getElementById("licenseErr");
+const closeModalBtn = document.getElementById("closeModalBtn");
+const demoProBtn = document.getElementById("demoProBtn");
+const activateKeyBtn = document.getElementById("activateKeyBtn");
+
+let appState = null;
+let selectedSnapshotIndex = 0;
 let activeTab = "notFollowingBack";
 
-// Hide "Pin Side Panel" if already inside the narrow side panel or unsupported
-if (!chrome.sidePanel || window.innerWidth < 520) {
+if (!chrome.sidePanel || window.innerWidth < 540) {
   sidePanelBtn.style.display = "none";
 }
 
@@ -54,9 +81,78 @@ function showStatus(text, isError = false) {
   statusBar.classList.toggle("error", Boolean(isError));
 }
 
-function getActiveUsers() {
-  if (!currentSnapshot) return [];
-  const raw = currentSnapshot[activeTab] || [];
+function getActiveProfile() {
+  if (!appState?.profiles) return null;
+  const ids = Object.keys(appState.profiles);
+  if (ids.length === 0) return null;
+  const id =
+    appState.activeProfileId && appState.profiles[appState.activeProfileId]
+      ? appState.activeProfileId
+      : ids[0];
+  return appState.profiles[id] || null;
+}
+
+function getActiveSnapshots() {
+  const profile = getActiveProfile();
+  return profile?.snapshots || [];
+}
+
+function getCurrentSnapshot() {
+  const snaps = getActiveSnapshots();
+  return snaps[selectedSnapshotIndex] || snaps[0] || null;
+}
+
+function computeHistoryDiff(currentSnap, prevSnap) {
+  if (!currentSnap || !prevSnap) return null;
+  const currFollowers = currentSnap.followers || [
+    ...(currentSnap.mutuals || []),
+    ...(currentSnap.youDontFollowBack || []),
+  ];
+  const prevFollowers = prevSnap.followers || [
+    ...(prevSnap.mutuals || []),
+    ...(prevSnap.youDontFollowBack || []),
+  ];
+  const currSet = new Set(currFollowers.map((u) => u.username.toLowerCase()));
+  const prevSet = new Set(prevFollowers.map((u) => u.username.toLowerCase()));
+
+  return {
+    newUnfollowers: prevFollowers
+      .filter((u) => !currSet.has(u.username.toLowerCase()))
+      .map((u) => u.username),
+    newFollowers: currFollowers
+      .filter((u) => !prevSet.has(u.username.toLowerCase()))
+      .map((u) => u.username),
+  };
+}
+
+function renderBarGraph(snapshot) {
+  const followers = snapshot?.followersCount ?? 0;
+  const following = snapshot?.followingCount ?? 0;
+  const mutuals = snapshot?.mutuals?.length ?? 0;
+  const nfb = snapshot?.notFollowingBack?.length ?? 0;
+  const ydfb = snapshot?.youDontFollowBack?.length ?? 0;
+
+  const max = Math.max(followers, following, mutuals, nfb, ydfb, 1);
+  const setBar = (barId, valId, val) => {
+    document.getElementById(barId).style.width = `${Math.round((val / max) * 100)}%`;
+    document.getElementById(valId).textContent = String(val);
+  };
+
+  setBar("barFollowers", "barFollowersVal", followers);
+  setBar("barFollowing", "barFollowingVal", following);
+  setBar("barMutuals", "barMutualsVal", mutuals);
+  setBar("barNfb", "barNfbVal", nfb);
+  setBar("barYdfb", "barYdfbVal", ydfb);
+
+  barSubtitle.textContent = snapshot
+    ? `Comparison across ${followers + following} total edges`
+    : "Sync to populate graph";
+}
+
+function getFilteredUsers() {
+  const snap = getCurrentSnapshot();
+  if (!snap) return [];
+  const raw = snap[activeTab] || [];
   const q = searchInput.value.trim().toLowerCase();
   if (!q) return raw;
   return raw.filter(
@@ -67,18 +163,19 @@ function getActiveUsers() {
 }
 
 function renderList() {
-  const users = getActiveUsers();
+  const snap = getCurrentSnapshot();
+  const users = getFilteredUsers();
   userList.innerHTML = "";
 
-  if (!currentSnapshot) {
+  if (!snap) {
     userList.innerHTML =
-      '<span style="font-size:12px;color:#7f7f8f;">Click "Sync Instagram" to load your lists.</span>';
+      '<span style="font-size:12px;color:var(--muted);">Click "Sync Instagram" to load your comparison.</span>';
     return;
   }
 
   if (users.length === 0) {
     userList.innerHTML =
-      '<span style="font-size:12px;color:#7f7f8f;">No matching accounts in this tab.</span>';
+      '<span style="font-size:12px;color:var(--muted);">No matching accounts in this tab.</span>';
     return;
   }
 
@@ -103,12 +200,72 @@ function renderList() {
   userList.appendChild(frag);
 }
 
-function renderSnapshot(snapshot) {
-  currentSnapshot = snapshot || null;
+function renderAll() {
+  if (!appState) return;
+  const isPro = appState.plan === "pro";
 
-  if (!snapshot) {
-    emptyState.style.display = "flex";
-    syncedAtText.textContent = "No sync data yet";
+  // Theme
+  document.body.dataset.theme = isPro ? appState.theme || "nebula" : "nebula";
+  themeSelect.value = appState.theme || "nebula";
+
+  // Plan Badge & Header buttons
+  const used = appState.scanUsage?.count ?? 0;
+  const left = Math.max(FREE_LIMIT - used, 0);
+  if (isPro) {
+    planBadge.textContent = "PRO ✦ UNLIMITED";
+    planBadge.classList.add("pro");
+    upgradeBtn.style.display = "none";
+  } else {
+    planBadge.textContent = `FREE · ${left}/${FREE_LIMIT} scans left`;
+    planBadge.classList.remove("pro");
+    upgradeBtn.style.display = "inline-block";
+  }
+
+  proToolbar.classList.toggle("visible", isPro);
+  proAnalytics.classList.toggle("visible", isPro);
+  galaxySection.classList.toggle("visible", isPro);
+  proTeaser.style.display = isPro ? "none" : "flex";
+  barCard.style.display = isPro ? "none" : "block";
+
+  // Multi-profile switcher
+  const profiles = Object.values(appState.profiles || {});
+  const activeProfile = getActiveProfile();
+  if (isPro && profiles.length > 0) {
+    profileSelect.style.display = "inline-block";
+    profileSelect.innerHTML = profiles
+      .map(
+        (p) =>
+          `<option value="${p.userId}" ${
+            p.userId === activeProfile?.userId ? "selected" : ""
+          }>@${p.username} (${(p.snapshots || []).length})</option>`
+      )
+      .join("");
+  } else {
+    profileSelect.style.display = "none";
+  }
+
+  // History dropdown
+  const snaps = getActiveSnapshots();
+  if (selectedSnapshotIndex >= snaps.length) selectedSnapshotIndex = 0;
+  historySelect.innerHTML =
+    snaps.length === 0
+      ? '<option value="0">No scans yet</option>'
+      : snaps
+          .map(
+            (s, idx) =>
+              `<option value="${idx}" ${
+                idx === selectedSnapshotIndex ? "selected" : ""
+              }>${idx === 0 ? "Latest · " : ""}${new Date(
+                s.syncedAt
+              ).toLocaleString()}</option>`
+          )
+          .join("");
+
+  const snap = getCurrentSnapshot();
+  if (!snap) {
+    syncedAtText.textContent = activeProfile
+      ? `@${activeProfile.username}`
+      : "100% local in-extension analytics";
     statFollowers.textContent = "0";
     statFollowing.textContent = "0";
     statNotFollowingBack.textContent = "0";
@@ -117,6 +274,9 @@ function renderSnapshot(snapshot) {
     tabNfbCount.textContent = "0";
     tabYdfbCount.textContent = "0";
     tabMutCount.textContent = "0";
+    emptyState.style.display = "flex";
+    historyDiffBox.classList.remove("visible");
+    renderBarGraph(null);
     if (window.FollowMatrixGalaxy) {
       window.FollowMatrixGalaxy.mountGalaxy(galaxyCanvas, [], galaxyTooltip);
     }
@@ -125,14 +285,16 @@ function renderSnapshot(snapshot) {
   }
 
   emptyState.style.display = "none";
-  syncedAtText.textContent = `Last synced: ${new Date(snapshot.syncedAt).toLocaleString()}`;
+  syncedAtText.textContent = `@${activeProfile?.username || "instagram"} · ${new Date(
+    snap.syncedAt
+  ).toLocaleString()}`;
 
-  const nfb = snapshot.notFollowingBack || [];
-  const ydfb = snapshot.youDontFollowBack || [];
-  const mut = snapshot.mutuals || [];
+  const nfb = snap.notFollowingBack || [];
+  const ydfb = snap.youDontFollowBack || [];
+  const mut = snap.mutuals || [];
 
-  statFollowers.textContent = String(snapshot.followersCount ?? 0);
-  statFollowing.textContent = String(snapshot.followingCount ?? 0);
+  statFollowers.textContent = String(snap.followersCount ?? 0);
+  statFollowing.textContent = String(snap.followingCount ?? 0);
   statNotFollowingBack.textContent = String(nfb.length);
   statYouDontFollowBack.textContent = String(ydfb.length);
   statMutuals.textContent = String(mut.length);
@@ -141,19 +303,71 @@ function renderSnapshot(snapshot) {
   tabYdfbCount.textContent = String(ydfb.length);
   tabMutCount.textContent = String(mut.length);
 
-  const galaxyPeople = [
-    ...nfb.map((u) => ({ username: u.username, relation: "not_following_back" })),
-    ...ydfb.map((u) => ({ username: u.username, relation: "you_dont_follow_back" })),
-    ...mut.map((u) => ({ username: u.username, relation: "mutual" })),
-  ];
+  renderBarGraph(snap);
 
-  if (window.FollowMatrixGalaxy) {
-    window.FollowMatrixGalaxy.mountGalaxy(galaxyCanvas, galaxyPeople, galaxyTooltip);
+  if (isPro) {
+    const followBackRate =
+      snap.followingCount > 0
+        ? Math.round((mut.length / snap.followingCount) * 100)
+        : 0;
+    const totalUnique = Math.max(
+      snap.followersCount + snap.followingCount - mut.length,
+      1
+    );
+    const reciprocity = Math.round((mut.length / totalUnique) * 100);
+    const fanRatio =
+      snap.followingCount > 0
+        ? (snap.followersCount / snap.followingCount).toFixed(2)
+        : String(snap.followersCount);
+
+    metricFollowBackRate.textContent = `${followBackRate}%`;
+    metricReciprocity.textContent = `${reciprocity}%`;
+    metricFanRatio.textContent = `${fanRatio}x`;
+
+    const prevSnap = snaps[selectedSnapshotIndex + 1];
+    const diff = computeHistoryDiff(snap, prevSnap);
+    if (diff) {
+      historyDiffBox.classList.add("visible");
+      historyDiffBox.innerHTML = `<b>Since previous scan:</b> <span class="red">-${diff.newUnfollowers.length} unfollowed</span> (${
+        diff.newUnfollowers.slice(0, 6).map((u) => `@${u}`).join(", ") || "none"
+      }) · <span class="green">+${diff.newFollowers.length} new followers</span>`;
+    } else {
+      historyDiffBox.classList.remove("visible");
+    }
+
+    const mode = appState.galaxyMode || "vortex";
+    modePills.forEach((p) => p.classList.toggle("active", p.dataset.mode === mode));
+    const accentHex =
+      appState.theme === "cyber"
+        ? "#06b6d4"
+        : appState.theme === "emerald"
+          ? "#10b981"
+          : appState.theme === "royal"
+            ? "#f59e0b"
+            : "#a855f7";
+
+    const galaxyPeople = [
+      ...nfb.map((u) => ({ username: u.username, relation: "not_following_back" })),
+      ...ydfb.map((u) => ({ username: u.username, relation: "you_dont_follow_back" })),
+      ...mut.map((u) => ({ username: u.username, relation: "mutual" })),
+    ];
+    if (window.FollowMatrixGalaxy) {
+      window.FollowMatrixGalaxy.mountGalaxy(
+        galaxyCanvas,
+        galaxyPeople,
+        galaxyTooltip,
+        mode,
+        accentHex
+      );
+    }
+  } else {
+    historyDiffBox.classList.remove("visible");
   }
 
   renderList();
 }
 
+// Event listeners
 tabButtons.forEach((btn) => {
   btn.addEventListener("click", () => {
     tabButtons.forEach((b) => b.classList.remove("active"));
@@ -163,16 +377,90 @@ tabButtons.forEach((btn) => {
   });
 });
 
+modePills.forEach((pill) => {
+  pill.addEventListener("click", () => {
+    const mode = pill.dataset.mode;
+    chrome.runtime.sendMessage({ type: "SET_PREFS", galaxyMode: mode }, (res) => {
+      if (res?.state) {
+        appState = res.state;
+        renderAll();
+      }
+    });
+  });
+});
+
+themeSelect.addEventListener("change", () => {
+  chrome.runtime.sendMessage(
+    { type: "SET_PREFS", theme: themeSelect.value },
+    (res) => {
+      if (res?.state) {
+        appState = res.state;
+        renderAll();
+      }
+    }
+  );
+});
+
+profileSelect.addEventListener("change", () => {
+  selectedSnapshotIndex = 0;
+  chrome.runtime.sendMessage(
+    { type: "SET_PREFS", activeProfileId: profileSelect.value },
+    (res) => {
+      if (res?.state) {
+        appState = res.state;
+        renderAll();
+      }
+    }
+  );
+});
+
+historySelect.addEventListener("change", () => {
+  selectedSnapshotIndex = Number(historySelect.value) || 0;
+  renderAll();
+});
+
 searchInput.addEventListener("input", renderList);
 
 copyBtn.addEventListener("click", async () => {
-  const users = getActiveUsers();
+  const users = getFilteredUsers();
   if (users.length === 0) return;
   await navigator.clipboard.writeText(users.map((u) => `@${u.username}`).join("\n"));
   copyBtn.textContent = "Copied ✓";
   setTimeout(() => {
-    copyBtn.textContent = "Copy list";
-  }, 1500);
+    copyBtn.textContent = "Copy";
+  }, 1400);
+});
+
+pdfBtn.addEventListener("click", () => {
+  const snap = getCurrentSnapshot();
+  const profile = getActiveProfile();
+  if (!snap || !window.FollowMatrixPdf) return;
+  const snaps = getActiveSnapshots();
+  const diff = computeHistoryDiff(snap, snaps[selectedSnapshotIndex + 1]);
+  const mut = snap.mutuals || [];
+  const followBackRate =
+    snap.followingCount > 0 ? Math.round((mut.length / snap.followingCount) * 100) : 0;
+  const totalUnique = Math.max(snap.followersCount + snap.followingCount - mut.length, 1);
+  const reciprocityScore = Math.round((mut.length / totalUnique) * 100);
+  const fanRatio =
+    snap.followingCount > 0
+      ? Number((snap.followersCount / snap.followingCount).toFixed(2))
+      : snap.followersCount;
+
+  window.FollowMatrixPdf.downloadFollowMatrixPdf({
+    accountName: profile?.username || "instagram",
+    syncedAt: snap.syncedAt,
+    followersCount: snap.followersCount,
+    followingCount: snap.followingCount,
+    notFollowingBack: snap.notFollowingBack || [],
+    youDontFollowBack: snap.youDontFollowBack || [],
+    mutuals: mut,
+    newUnfollowers: diff?.newUnfollowers || [],
+    newFollowers: diff?.newFollowers || [],
+    followBackRate,
+    reciprocityScore,
+    fanRatio,
+  });
 });
 
 syncBtn.addEventListener("click", () => {
@@ -182,30 +470,80 @@ syncBtn.addEventListener("click", () => {
   chrome.runtime.sendMessage({ type: "START_SYNC" });
 });
 
+function openUpgradeModal() {
+  licenseErr.style.display = "none";
+  proModal.classList.add("open");
+}
+
+upgradeBtn.addEventListener("click", openUpgradeModal);
+teaserUpgradeBtn.addEventListener("click", openUpgradeModal);
+closeModalBtn.addEventListener("click", () => proModal.classList.remove("open"));
+
+activateKeyBtn.addEventListener("click", () => {
+  chrome.runtime.sendMessage(
+    { type: "ACTIVATE_PRO", key: licenseInput.value },
+    (res) => {
+      if (!res?.ok) {
+        licenseErr.textContent = res?.error || "Invalid key.";
+        licenseErr.style.display = "block";
+        return;
+      }
+      appState = res.state;
+      proModal.classList.remove("open");
+      renderAll();
+    }
+  );
+});
+
+demoProBtn.addEventListener("click", () => {
+  chrome.runtime.sendMessage({ type: "ACTIVATE_PRO", demo: true }, (res) => {
+    if (res?.ok) {
+      appState = res.state;
+      proModal.classList.remove("open");
+      renderAll();
+    }
+  });
+});
+
+switchFreeBtn.addEventListener("click", () => {
+  chrome.runtime.sendMessage({ type: "SET_PLAN", plan: "free" }, (res) => {
+    if (res?.ok) {
+      appState = res.state;
+      renderAll();
+    }
+  });
+});
+
 chrome.runtime.onMessage.addListener((msg) => {
   if (msg?.type !== "SYNC_STATUS") return;
   showStatus(msg.text, Boolean(msg.error || msg.text?.startsWith("Error")));
 
-  if (msg.done && msg.snapshot) {
+  if (msg.limitReached) {
     syncBtn.disabled = false;
     syncBtn.textContent = "Sync Instagram";
-    renderSnapshot(msg.snapshot);
+    openUpgradeModal();
+    return;
+  }
+
+  if (msg.done && msg.state) {
+    syncBtn.disabled = false;
+    syncBtn.textContent = "Sync Instagram";
+    selectedSnapshotIndex = 0;
+    appState = msg.state;
+    renderAll();
   } else if (msg.error || msg.text?.startsWith("Error")) {
     syncBtn.disabled = false;
     syncBtn.textContent = "Sync Instagram";
   }
 });
 
-// Load saved snapshot + check if a sync is currently running
-chrome.storage.local.get([SNAPSHOT_KEY], (res) => {
-  renderSnapshot(res[SNAPSHOT_KEY] || null);
-});
-
-chrome.runtime.sendMessage({ type: "GET_SYNC_STATE" }, (state) => {
-  if (chrome.runtime.lastError || !state) return;
-  if (state.isSyncing) {
+chrome.runtime.sendMessage({ type: "GET_SYNC_STATE" }, (res) => {
+  if (chrome.runtime.lastError || !res) return;
+  appState = res.state;
+  if (res.isSyncing) {
     syncBtn.disabled = true;
     syncBtn.textContent = "Syncing...";
-    showStatus(state.text || "Sync in progress...");
+    showStatus(res.text || "Sync in progress...");
   }
+  renderAll();
 });

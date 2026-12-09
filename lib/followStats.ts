@@ -10,6 +10,25 @@ export type FollowDiffResult = {
   mutuals: IgUser[];
 };
 
+export type HistoryDiffResult = {
+  newUnfollowers: string[];
+  newFollowers: string[];
+};
+
+export type AdvancedMetrics = {
+  followBackRate: number; // % of people you follow who follow you back
+  reciprocityScore: number; // % of total unique network that is mutual
+  fanRatio: number; // followers / following
+};
+
+export const FREE_MONTHLY_SCAN_LIMIT = 5;
+export const PRO_DEMO_KEY = "FM-PRO-2026";
+
+export function isValidProKey(key: string): boolean {
+  const normalized = (key || "").trim().toUpperCase();
+  return normalized === PRO_DEMO_KEY || /^FM-PRO-[A-Z0-9]{4,}$/.test(normalized);
+}
+
 /**
  * Computes the asymmetric follow differences between followers and following lists.
  * - notFollowingBack: accounts you follow who do not follow you back
@@ -65,4 +84,52 @@ export function computeFollowDiff(
   }
 
   return { notFollowingBack, youDontFollowBack, mutuals };
+}
+
+/**
+ * Compares two snapshots to find who unfollowed you or newly followed you since the previous scan.
+ */
+export function computeHistoryDiff(
+  currentFollowers: IgUser[],
+  previousFollowers: IgUser[]
+): HistoryDiffResult {
+  const currentSet = new Set(
+    currentFollowers.map((u) => u.username.toLowerCase())
+  );
+  const prevSet = new Set(
+    previousFollowers.map((u) => u.username.toLowerCase())
+  );
+
+  const newUnfollowers: string[] = [];
+  for (const prev of previousFollowers) {
+    if (!currentSet.has(prev.username.toLowerCase())) {
+      newUnfollowers.push(prev.username);
+    }
+  }
+
+  const newFollowers: string[] = [];
+  for (const curr of currentFollowers) {
+    if (!prevSet.has(curr.username.toLowerCase())) {
+      newFollowers.push(curr.username);
+    }
+  }
+
+  return { newUnfollowers, newFollowers };
+}
+
+export function computeAdvancedMetrics(
+  followersCount: number,
+  followingCount: number,
+  mutualsCount: number
+): AdvancedMetrics {
+  const followBackRate =
+    followingCount > 0 ? Math.round((mutualsCount / followingCount) * 100) : 0;
+  const totalUnique = Math.max(followersCount + followingCount - mutualsCount, 1);
+  const reciprocityScore = Math.round((mutualsCount / totalUnique) * 100);
+  const fanRatio =
+    followingCount > 0
+      ? Number((followersCount / followingCount).toFixed(2))
+      : followersCount;
+
+  return { followBackRate, reciprocityScore, fanRatio };
 }

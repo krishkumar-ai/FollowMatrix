@@ -1,16 +1,28 @@
-// FOLLOWMATRIX — Standalone MV3 Service Worker
-// Fetches your Instagram followers/following using your existing browser session,
-// computes the differences locally, and saves the snapshot in chrome.storage.local.
+// FOLLOWMATRIX — Freemium MV3 Service Worker
+// Enforces Free monthly scan cap (5/month), stores per-account scan history locally,
+// and powers both Free Bar Comparison and Pro Crazy 3D / History / PDF / Multi-Profile.
 
 const IG_APP_ID = "936619743392459";
 const PAGE_DELAY_MS = 1500;
-const SNAPSHOT_KEY = "followmatrix_snapshot";
+const STATE_KEY = "followmatrix_state";
+const LEGACY_SNAPSHOT_KEY = "followmatrix_snapshot";
+const FREE_MONTHLY_SCAN_LIMIT = 5;
+const MAX_PRO_HISTORY = 20;
 
 let isSyncing = false;
 let currentStatus = "";
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function getCurrentMonthKey() {
+  return new Date().toISOString().slice(0, 7);
+}
+
+function isValidProKey(key) {
+  const normalized = (key || "").trim().toUpperCase();
+  return normalized === "FM-PRO-2026" || /^FM-PRO-[A-Z0-9]{4,}$/.test(normalized);
 }
 
 function computeFollowDiff(followers, following) {
@@ -48,10 +60,60 @@ function computeFollowDiff(followers, following) {
   return { notFollowingBack, youDontFollowBack, mutuals };
 }
 
+async function loadState() {
+  const raw = await chrome.storage.local.get([STATE_KEY, LEGACY_SNAPSHOT_KEY]);
+  const month = getCurrentMonthKey();
+
+  if (raw[STATE_KEY]) {
+    const state = raw[STATE_KEY];
+    if (!state.scanUsage || state.scanUsage.month !== month) {
+      state.scanUsage = { month, count: 0 };
+    }
+    return state;
+  }
+
+  const state = {
+    plan: "free",
+    licenseKey: "",
+    theme: "nebula",
+    galaxyMode: "vortex",
+    activeProfileId: null,
+    scanUsage: { month, count: 0 },
+    profiles: {},
+  };
+
+  // Migrate v2.0.0 snapshot if present
+  if (raw[LEGACY_SNAPSHOT_KEY]) {
+    const legacy = raw[LEGACY_SNAPSHOT_KEY];
+    state.activeProfileId = "default";
+    state.profiles["default"] = {
+      userId: "default",
+      username: "my_instagram",
+      fullName: "Instagram Account",
+      snapshots: [
+        {
+          ...legacy,
+          followers: legacy.followers || [
+            ...(legacy.mutuals || []),
+            ...(legacy.youDontFollowBack || []),
+          ],
+        },
+      ],
+    };
+    await chrome.storage.local.set({ [STATE_KEY]: state });
+  }
+
+  return state;
+}
+
+async function saveState(state) {
+  await chrome.storage.local.set({ [STATE_KEY]: state });
+  return state;
+}
+
 async function broadcastStatus(tabId, text, extra = {}) {
   currentStatus = text;
   const payload = { type: "SYNC_STATUS", text, isSyncing, ...extra };
-
   if (typeof tabId === "number") {
     chrome.tabs.sendMessage(tabId, payload).catch(() => {});
   }
@@ -64,6 +126,31 @@ async function getIgCookie(name) {
     name,
   });
   return cookie?.value || "";
+}
+
+async function fetchIgProfileInfo(userId, csrfToken) {
+  try {
+    const res = await fetch(
+      `https://www.instagram.com/api/v1/users/${encodeURIComponent(userId)}/info/`,
+      {
+        credentials: "include",
+        headers: {
+          "x-ig-app-id": IG_APP_ID,
+          "x-csrftoken": csrfToken,
+          "x-requested-with": "XMLHttpRequest",
+        },
+      }
+    );
+    if (!res.ok) return { username: `ig_${userId}`, fullName: "" };
+    const data = await res.json();
+    const u = data?.user;
+    return {
+      username: u?.username || `ig_${userId}`,
+      fullName: u?.full_name || "",
+    };
+  } catch {
+    return { username: `ig_${userId}`, fullName: "" };
+  }
 }
 
 async function fetchIgList(userId, kind, csrfToken, onProgress) {
@@ -120,10 +207,7 @@ async function fetchIgList(userId, kind, csrfToken, onProgress) {
 
     onProgress(results.length);
     nextMaxId = data.next_max_id || null;
-
-    if (nextMaxId) {
-      await sleep(PAGE_DELAY_MS);
-    }
+    if (nextMaxId) await sleep(PAGE_DELAY_MS);
   } while (nextMaxId);
 
   return results;
@@ -137,6 +221,22 @@ async function runSync(tabId) {
 
   isSyncing = true;
   try {
+    const state = await loadState();
+    const month = getCurrentMonthKey();
+    if (state.scanUsage.month !== month) {
+      state.scanUsage = { month, count: 0 };
+    }
+
+    if (state.plan !== "pro" && state.scanUsage.count >= FREE_MONTHLY_SCAN_LIMIT) {
+      isSyncing = false;
+      await broadcastStatus(
+        tabId,
+        `Free limit reached (${FREE_MONTHLY_SCAN_LIMIT}/${FREE_MONTHLY_SCAN_LIMIT} scans this month). Upgrade to Pro for unlimited scans.`,
+        { error: true, limitReached: true, state }
+      );
+      return;
+    }
+
     const [userId, csrfToken] = await Promise.all([
       getIgCookie("ds_user_id"),
       getIgCookie("csrftoken"),
@@ -146,35 +246,70 @@ async function runSync(tabId) {
       throw new Error("Log in to instagram.com in Chrome first.");
     }
 
-    await broadcastStatus(tabId, "Fetching followers...");
+    await broadcastStatus(tabId, "Detecting Instagram profile...");
+    const profileInfo = await fetchIgProfileInfo(userId, csrfToken);
+
+    await broadcastStatus(tabId, `Fetching followers for @${profileInfo.username}...`);
     const followers = await fetchIgList(userId, "followers", csrfToken, (count) => {
       broadcastStatus(tabId, `Fetching followers (${count})...`);
     });
 
     await sleep(PAGE_DELAY_MS);
 
-    await broadcastStatus(tabId, "Fetching following...");
+    await broadcastStatus(tabId, `Fetching following for @${profileInfo.username}...`);
     const following = await fetchIgList(userId, "following", csrfToken, (count) => {
       broadcastStatus(tabId, `Fetching following (${count})...`);
     });
 
     const diff = computeFollowDiff(followers, following);
     const snapshot = {
+      id: `${Date.now()}`,
       syncedAt: new Date().toISOString(),
       followersCount: followers.length,
       followingCount: following.length,
       notFollowingBack: diff.notFollowingBack,
       youDontFollowBack: diff.youDontFollowBack,
       mutuals: diff.mutuals,
+      followers,
     };
 
-    await chrome.storage.local.set({ [SNAPSHOT_KEY]: snapshot });
+    state.scanUsage.count += 1;
+
+    if (state.plan === "pro") {
+      const existing = state.profiles[userId] || {
+        userId,
+        username: profileInfo.username,
+        fullName: profileInfo.fullName,
+        snapshots: [],
+      };
+      existing.username = profileInfo.username;
+      existing.fullName = profileInfo.fullName;
+      existing.snapshots = [snapshot, ...(existing.snapshots || [])].slice(
+        0,
+        MAX_PRO_HISTORY
+      );
+      state.profiles[userId] = existing;
+      state.activeProfileId = userId;
+    } else {
+      // Free tier supports 1 active profile and latest snapshot
+      state.profiles = {
+        [userId]: {
+          userId,
+          username: profileInfo.username,
+          fullName: profileInfo.fullName,
+          snapshots: [snapshot],
+        },
+      };
+      state.activeProfileId = userId;
+    }
+
+    await saveState(state);
 
     isSyncing = false;
     await broadcastStatus(
       tabId,
-      `Done! ${diff.notFollowingBack.length} don't follow back · ${diff.youDontFollowBack.length} you don't follow back.`,
-      { done: true, snapshot }
+      `Done (@${profileInfo.username})! ${diff.notFollowingBack.length} don't follow back · ${diff.youDontFollowBack.length} you don't follow back.`,
+      { done: true, state }
     );
   } catch (err) {
     isSyncing = false;
@@ -187,7 +322,53 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg?.type === "START_SYNC") {
     runSync(sender?.tab?.id ?? msg?.tabId);
     sendResponse({ ok: true });
-  } else if (msg?.type === "GET_SYNC_STATE") {
-    sendResponse({ isSyncing, text: currentStatus });
+    return false;
+  }
+
+  if (msg?.type === "GET_SYNC_STATE") {
+    loadState().then((state) => {
+      sendResponse({ isSyncing, text: currentStatus, state });
+    });
+    return true;
+  }
+
+  if (msg?.type === "ACTIVATE_PRO") {
+    loadState().then(async (state) => {
+      const key = (msg.key || "").trim();
+      if (!msg.demo && !isValidProKey(key)) {
+        sendResponse({ ok: false, error: "Invalid Pro license key." });
+        return;
+      }
+      state.plan = "pro";
+      state.licenseKey = msg.demo ? "FM-PRO-DEMO" : key.toUpperCase();
+      await saveState(state);
+      sendResponse({ ok: true, state });
+    });
+    return true;
+  }
+
+  if (msg?.type === "SET_PLAN") {
+    loadState().then(async (state) => {
+      state.plan = msg.plan === "pro" ? "pro" : "free";
+      if (state.plan === "free") {
+        state.theme = "nebula";
+      }
+      await saveState(state);
+      sendResponse({ ok: true, state });
+    });
+    return true;
+  }
+
+  if (msg?.type === "SET_PREFS") {
+    loadState().then(async (state) => {
+      if (msg.theme) state.theme = msg.theme;
+      if (msg.galaxyMode) state.galaxyMode = msg.galaxyMode;
+      if (msg.activeProfileId && state.profiles[msg.activeProfileId]) {
+        state.activeProfileId = msg.activeProfileId;
+      }
+      await saveState(state);
+      sendResponse({ ok: true, state });
+    });
+    return true;
   }
 });
