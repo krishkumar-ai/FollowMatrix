@@ -43,6 +43,13 @@ export default function Home() {
           Web Dashboard (Legacy) →
         </Link>
       </div>
+
+      <footer className="mt-8 text-xs text-gray-500 flex items-center justify-between">
+        <span>FOLLOWMATRIX — 100% local in-browser analysis</span>
+        <Link href="/privacy" className="underline hover:text-gray-300">
+          Privacy Policy
+        </Link>
+      </footer>
     </main>
   );
 }
