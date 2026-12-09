@@ -50,6 +50,14 @@ const licenseErr = document.getElementById("licenseErr");
 const closeModalBtn = document.getElementById("closeModalBtn");
 const demoProBtn = document.getElementById("demoProBtn");
 const activateKeyBtn = document.getElementById("activateKeyBtn");
+const planOptButtons = Array.from(document.querySelectorAll(".plan-opt"));
+
+planOptButtons.forEach((btn) => {
+  btn.addEventListener("click", () => {
+    planOptButtons.forEach((b) => b.classList.remove("selected"));
+    btn.classList.add("selected");
+  });
+});
 
 let appState = null;
 let selectedSnapshotIndex = 0;

@@ -448,6 +448,29 @@
       font-size: 12px;
       margin-bottom: 8px;
     }
+    .plan-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 7px;
+      margin: 10px 0 12px;
+    }
+    .plan-opt {
+      text-align: left;
+      padding: 8px 10px;
+      border-radius: 10px;
+      border: 1px solid rgba(255,255,255,0.16);
+      background: #08080f;
+      color: #f4f4f8;
+      cursor: pointer;
+      font-size: 12px;
+    }
+    .plan-opt.selected {
+      border-color: #fbbf24;
+      background: rgba(245, 158, 11, 0.16);
+    }
+    .plan-opt-top { display: flex; justify-content: space-between; font-weight: 700; }
+    .plan-opt-price { color: #fbbf24; }
+    .plan-opt-tag { font-size: 10px; color: #4ade80; margin-top: 2px; }
   </style>
 </head>
 <body data-theme="nebula">
@@ -462,7 +485,7 @@
     <div class="actions">
       <select id="profileSelect" class="mini-select" style="display:none;" title="Switch Instagram account"></select>
       <button id="sidePanelBtn" class="btn-ghost" title="Keep open beside Instagram">Side Panel</button>
-      <button id="upgradeBtn" class="btn-pro">Go Pro ₹149</button>
+      <button id="upgradeBtn" class="btn-pro">Go Pro ₹9+</button>
       <button id="syncBtn" class="btn-primary">Sync Instagram</button>
     </div>
   </div>
@@ -535,7 +558,7 @@
 
   <div id="proTeaser" class="pro-teaser">
     <span><b>Want Crazy 3D Vortex, Scan History, Multi-Account, Custom Themes &amp; PDF Reports?</b></span>
-    <button id="teaserUpgradeBtn" class="btn-pro">Unlock Pro (₹149)</button>
+    <button id="teaserUpgradeBtn" class="btn-pro">Unlock Pro (Starts ₹9)</button>
   </div>
 
   <!-- Pro Crazy 3D Vortex / DNA Helix / Matrix Tower -->
@@ -578,16 +601,26 @@
   <!-- Pro Upgrade / License Modal -->
   <div id="proModal" class="modal-backdrop">
     <div class="modal">
-      <h3>FOLLOWMATRIX Pro — ₹149 One-Time</h3>
-      <p style="font-size:12px;color:#9a9aa8;margin:0 0 8px;">
-        Free plan includes 5 scans/month &amp; Comparison Bar Graph. Upgrade to unlock:
+      <h3>Upgrade to FOLLOWMATRIX Pro</h3>
+      <p style="font-size:12px;color:#9a9aa8;margin:0;">
+        Free plan: 5 scans/month &amp; Bar Graph. Pick a Pro plan for Crazy 3D, Unlimited Scans, History, Multi-Account, PDF &amp; Themes:
       </p>
-      <ul>
-        <li>Unlimited monthly scans &amp; multiple Instagram profiles</li>
-        <li>Crazy 3D Formations: Spiral Vortex, DNA Helix &amp; Matrix Tower</li>
-        <li>Previous Scan History &amp; New Unfollower tracking</li>
-        <li>Dated PDF Reports &amp; 5 Custom Dashboard Themes</li>
-      </ul>
+      <div class="plan-grid">
+        <button type="button" class="plan-opt" data-plan-tier="1w">
+          <div class="plan-opt-top"><span>1 Week</span><span class="plan-opt-price">₹9</span></div>
+        </button>
+        <button type="button" class="plan-opt selected" data-plan-tier="1m">
+          <div class="plan-opt-top"><span>1 Month</span><span class="plan-opt-price">₹29</span></div>
+          <div class="plan-opt-tag">Popular</div>
+        </button>
+        <button type="button" class="plan-opt" data-plan-tier="3m">
+          <div class="plan-opt-top"><span>3 Months</span><span class="plan-opt-price">₹79</span></div>
+        </button>
+        <button type="button" class="plan-opt" data-plan-tier="6m">
+          <div class="plan-opt-top"><span>6 Months</span><span class="plan-opt-price">₹149</span></div>
+          <div class="plan-opt-tag">Best Value</div>
+        </button>
+      </div>
       <input id="licenseInput" placeholder="Enter license key (Demo key: FM-PRO-2026)" />
       <div id="licenseErr" style="font-size:11px;color:#f87171;margin-bottom:8px;display:none;"></div>
       <div style="display:flex;gap:8px;justify-content:flex-end;">

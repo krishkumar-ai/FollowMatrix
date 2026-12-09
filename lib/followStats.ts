@@ -24,6 +24,13 @@ export type AdvancedMetrics = {
 export const FREE_MONTHLY_SCAN_LIMIT = 5;
 export const PRO_DEMO_KEY = "FM-PRO-2026";
 
+export const PRO_PLANS = [
+  { id: "1w", label: "1 Week", price: "₹9", tag: "" },
+  { id: "1m", label: "1 Month", price: "₹29", tag: "Popular" },
+  { id: "3m", label: "3 Months", price: "₹79", tag: "" },
+  { id: "6m", label: "6 Months", price: "₹149", tag: "Best Value" },
+] as const;
+
 export function isValidProKey(key: string): boolean {
   const normalized = (key || "").trim().toUpperCase();
   return normalized === PRO_DEMO_KEY || /^FM-PRO-[A-Z0-9]{4,}$/.test(normalized);

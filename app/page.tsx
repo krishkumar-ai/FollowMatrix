@@ -65,10 +65,28 @@ export default function Home() {
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-bold">PRO VERSION</h2>
               <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/40">
-                ₹99 – ₹199
+                Starts at ₹9
               </span>
             </div>
-            <ul className="mt-4 space-y-2.5 text-sm text-gray-200">
+            <div className="grid grid-cols-2 gap-2 mt-4">
+              <div className="rounded-lg border border-white/10 bg-black/30 px-3 py-2 flex items-center justify-between text-xs">
+                <span className="text-gray-300">1 Week</span>
+                <span className="font-bold text-amber-300">₹9</span>
+              </div>
+              <div className="rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 py-2 flex items-center justify-between text-xs">
+                <span className="text-gray-200">1 Month</span>
+                <span className="font-bold text-amber-300">₹29</span>
+              </div>
+              <div className="rounded-lg border border-white/10 bg-black/30 px-3 py-2 flex items-center justify-between text-xs">
+                <span className="text-gray-300">3 Months</span>
+                <span className="font-bold text-amber-300">₹79</span>
+              </div>
+              <div className="rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 flex items-center justify-between text-xs">
+                <span className="text-gray-200">6 Months</span>
+                <span className="font-bold text-emerald-300">₹149</span>
+              </div>
+            </div>
+            <ul className="mt-4 space-y-2 text-sm text-gray-200">
               <li>• Unlimited monthly scans</li>
               <li>• Crazy 3D Vortex, DNA Helix &amp; Matrix Tower</li>
               <li>• Previous scan history &amp; new unfollowers diff</li>

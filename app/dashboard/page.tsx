@@ -12,6 +12,7 @@ import {
   FREE_MONTHLY_SCAN_LIMIT,
   IgUser,
   isValidProKey,
+  PRO_PLANS,
 } from "@/lib/followStats";
 import { downloadFollowMatrixPdf } from "@/lib/pdfReport";
 
@@ -202,6 +203,7 @@ export default function Dashboard() {
   const [copiedList, setCopiedList] = useState<string | null>(null);
 
   const [showModal, setShowModal] = useState(false);
+  const [selectedPlanId, setSelectedPlanId] = useState<string>("1m");
   const [licenseInput, setLicenseInput] = useState("");
   const [licenseError, setLicenseError] = useState<string | null>(null);
 
@@ -479,7 +481,7 @@ export default function Dashboard() {
                 onClick={() => setShowModal(true)}
                 className="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-gradient-to-r from-amber-500 to-rose-500 text-white"
               >
-                Go Pro ₹149
+                Go Pro ₹9+
               </button>
             )}
 
@@ -660,7 +662,7 @@ export default function Dashboard() {
                     onClick={() => setShowModal(true)}
                     className="px-4 py-2 rounded-lg text-xs font-bold bg-gradient-to-r from-amber-500 to-rose-500 text-white shrink-0"
                   >
-                    Unlock Pro (₹149)
+                    Unlock Pro (Starts ₹9)
                   </button>
                 </div>
               </div>
@@ -733,12 +735,32 @@ export default function Dashboard() {
         {showModal && (
           <div className="fixed inset-0 bg-black/75 z-50 flex items-center justify-center p-4">
             <div className="w-full max-w-md rounded-2xl bg-[#101018] text-white border border-white/15 p-6">
-              <h3 className="text-lg font-bold">Upgrade to FOLLOWMATRIX Pro (₹149)</h3>
-              <ul className="mt-3 mb-4 text-xs text-gray-300 space-y-1.5 list-disc pl-4">
-                <li>Unlimited monthly scans &amp; multiple Instagram profiles</li>
-                <li>Crazy 3D Vortex, DNA Helix &amp; Matrix Tower visualizations</li>
-                <li>Scan History diffs + Dated PDF Reports + 5 Custom Themes</li>
-              </ul>
+              <h3 className="text-lg font-bold">Upgrade to FOLLOWMATRIX Pro</h3>
+              <p className="text-xs text-gray-400 mt-1">
+                Choose a plan for unlimited scans, Crazy 3D, PDF reports, history &amp; themes:
+              </p>
+              <div className="grid grid-cols-2 gap-2 mt-3 mb-4">
+                {PRO_PLANS.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => setSelectedPlanId(p.id)}
+                    className={`text-left rounded-xl border px-3 py-2.5 transition ${
+                      selectedPlanId === p.id
+                        ? "border-amber-400 bg-amber-500/15"
+                        : "border-white/15 bg-black/40 hover:bg-white/5"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between text-xs font-semibold">
+                      <span>{p.label}</span>
+                      <span className="text-amber-300 font-bold">{p.price}</span>
+                    </div>
+                    {p.tag && (
+                      <div className="text-[10px] text-emerald-300 mt-0.5">{p.tag}</div>
+                    )}
+                  </button>
+                ))}
+              </div>
               <input
                 value={licenseInput}
                 onChange={(e) => setLicenseInput(e.target.value)}
