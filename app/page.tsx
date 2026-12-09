@@ -44,7 +44,7 @@ export default function Home() {
               </span>
             </div>
             <ul className="mt-4 space-y-2.5 text-sm text-gray-300">
-              <li>• Basic follower vs following comparison</li>
+              <li>• Full follower &amp; following lists + live search bar</li>
               <li>• 5 scans per month (limited checks)</li>
               <li>• Clean comparison bar graph</li>
               <li>• 1 Instagram account profile</li>

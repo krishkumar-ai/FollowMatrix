@@ -682,12 +682,20 @@ export default function Dashboard() {
                 placeholder="Search @username or name..."
                 className={`w-full sm:w-72 px-3 py-2 rounded-lg border text-sm focus:outline-none ${theme.card}`}
               />
-              <button
-                onClick={() => setShowMutuals((v) => !v)}
-                className="text-xs px-3 py-2 rounded-lg border border-white/15 hover:bg-white/10"
-              >
-                {showMutuals ? "Hide Mutuals" : `Show Mutuals (${snapshot.mutuals.length})`}
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => (isPro ? handleDownloadPdf() : setShowModal(true))}
+                  className="text-xs px-3 py-2 rounded-lg border border-white/15 hover:bg-white/10"
+                >
+                  {isPro ? "Download PDF Report" : "🔒 Download PDF (Pro)"}
+                </button>
+                <button
+                  onClick={() => setShowMutuals((v) => !v)}
+                  className="text-xs px-3 py-2 rounded-lg border border-white/15 hover:bg-white/10"
+                >
+                  {showMutuals ? "Hide Mutuals" : `Show Mutuals (${snapshot.mutuals.length})`}
+                </button>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-5">

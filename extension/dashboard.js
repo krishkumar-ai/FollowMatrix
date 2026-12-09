@@ -39,7 +39,7 @@ const tabNfbCount = document.getElementById("tabNfbCount");
 const tabYdfbCount = document.getElementById("tabYdfbCount");
 const tabMutCount = document.getElementById("tabMutCount");
 const searchInput = document.getElementById("searchInput");
-const copyBtn = document.getElementById("copyBtn");
+const downloadListBtn = document.getElementById("downloadListBtn");
 const userList = document.getElementById("userList");
 const tabButtons = Array.from(document.querySelectorAll(".tab"));
 const modePills = Array.from(document.querySelectorAll(".mode-pill"));
@@ -234,6 +234,7 @@ function renderAll() {
   galaxySection.classList.toggle("visible", isPro);
   proTeaser.style.display = isPro ? "none" : "flex";
   barCard.style.display = isPro ? "none" : "block";
+  downloadListBtn.textContent = isPro ? "Download PDF" : "🔒 Download PDF";
 
   // Multi-profile switcher
   const profiles = Object.values(appState.profiles || {});
@@ -429,17 +430,11 @@ historySelect.addEventListener("change", () => {
 
 searchInput.addEventListener("input", renderList);
 
-copyBtn.addEventListener("click", async () => {
-  const users = getFilteredUsers();
-  if (users.length === 0) return;
-  await navigator.clipboard.writeText(users.map((u) => `@${u.username}`).join("\n"));
-  copyBtn.textContent = "Copied ✓";
-  setTimeout(() => {
-    copyBtn.textContent = "Copy";
-  }, 1400);
-});
-
-pdfBtn.addEventListener("click", () => {
+function triggerPdfDownload() {
+  if (!appState || appState.plan !== "pro") {
+    openUpgradeModal();
+    return;
+  }
   const snap = getCurrentSnapshot();
   const profile = getActiveProfile();
   if (!snap || !window.FollowMatrixPdf) return;
@@ -469,7 +464,10 @@ pdfBtn.addEventListener("click", () => {
     reciprocityScore,
     fanRatio,
   });
-});
+}
+
+downloadListBtn.addEventListener("click", triggerPdfDownload);
+pdfBtn.addEventListener("click", triggerPdfDownload);
 
 syncBtn.addEventListener("click", () => {
   syncBtn.disabled = true;
