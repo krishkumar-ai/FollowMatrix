@@ -1,45 +1,61 @@
-// FOLLOWMATRIX Sync — MV3 service worker
-// Runs all network requests in the extension background context so calls to
-// http://localhost:3000 are not blocked by Instagram's HTTPS mixed-content policy.
+// FOLLOWMATRIX — Standalone MV3 Service Worker
+// Fetches your Instagram followers/following using your existing browser session,
+// computes the differences locally, and saves the snapshot in chrome.storage.local.
 
 const IG_APP_ID = "936619743392459";
 const PAGE_DELAY_MS = 1500;
+const SNAPSHOT_KEY = "followmatrix_snapshot";
 
 let isSyncing = false;
+let currentStatus = "";
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-async function sendStatus(tabId, text) {
-  if (typeof tabId !== "number") return;
-  try {
-    await chrome.tabs.sendMessage(tabId, { type: "SYNC_STATUS", text });
-  } catch {
-    // Tab may have navigated or closed while syncing
+function computeFollowDiff(followers, following) {
+  const followerMap = new Map();
+  for (const user of followers) {
+    if (!user?.username) continue;
+    const key = user.username.toLowerCase();
+    if (!followerMap.has(key)) followerMap.set(key, user);
   }
+
+  const followingMap = new Map();
+  for (const user of following) {
+    if (!user?.username) continue;
+    const key = user.username.toLowerCase();
+    if (!followingMap.has(key)) followingMap.set(key, user);
+  }
+
+  const notFollowingBack = [];
+  const mutuals = [];
+  for (const [key, user] of followingMap) {
+    if (followerMap.has(key)) {
+      mutuals.push(user);
+    } else {
+      notFollowingBack.push(user);
+    }
+  }
+
+  const youDontFollowBack = [];
+  for (const [key, user] of followerMap) {
+    if (!followingMap.has(key)) {
+      youDontFollowBack.push(user);
+    }
+  }
+
+  return { notFollowingBack, youDontFollowBack, mutuals };
 }
 
-function normalizeBackendUrl(raw) {
-  let value = (raw || "").trim().replace(/\/+$/, "");
-  if (!value) throw new Error("Backend URL is empty.");
+async function broadcastStatus(tabId, text, extra = {}) {
+  currentStatus = text;
+  const payload = { type: "SYNC_STATUS", text, isSyncing, ...extra };
 
-  if (!/^https?:\/\//i.test(value)) {
-    const isLocal = /^(localhost|127\.0\.0\.1)(:|\/|$)/i.test(value);
-    value = `${isLocal ? "http" : "https"}://${value}`;
+  if (typeof tabId === "number") {
+    chrome.tabs.sendMessage(tabId, payload).catch(() => {});
   }
-
-  let parsed;
-  try {
-    parsed = new URL(value);
-  } catch {
-    throw new Error("Invalid backend URL in extension popup.");
-  }
-
-  if (parsed.pathname === "/" || parsed.pathname === "") {
-    parsed.pathname = "/api/sync";
-  }
-  return parsed.toString();
+  chrome.runtime.sendMessage(payload).catch(() => {});
 }
 
 async function getIgCookie(name) {
@@ -115,99 +131,63 @@ async function fetchIgList(userId, kind, csrfToken, onProgress) {
 
 async function runSync(tabId) {
   if (isSyncing) {
-    await sendStatus(tabId, "Sync already in progress...");
+    await broadcastStatus(tabId, currentStatus || "Sync already in progress...");
     return;
   }
 
   isSyncing = true;
   try {
-    const stored = await chrome.storage.sync.get([
-      "followmatrix_backend_url",
-      "followmatrix_sync_token",
-    ]);
-
-    const rawUrl = (stored.followmatrix_backend_url || "").trim();
-    const token = (stored.followmatrix_sync_token || "").trim();
-
-    if (!rawUrl || !token) {
-      await sendStatus(
-        tabId,
-        "Set your backend URL & sync token in the extension popup first."
-      );
-      return;
-    }
-
-    const backendUrl = normalizeBackendUrl(rawUrl);
-
     const [userId, csrfToken] = await Promise.all([
       getIgCookie("ds_user_id"),
       getIgCookie("csrftoken"),
     ]);
 
     if (!userId) {
-      throw new Error("Not logged into Instagram (missing ds_user_id cookie).");
+      throw new Error("Log in to instagram.com in Chrome first.");
     }
 
-    await sendStatus(tabId, "Fetching followers...");
+    await broadcastStatus(tabId, "Fetching followers...");
     const followers = await fetchIgList(userId, "followers", csrfToken, (count) => {
-      sendStatus(tabId, `Fetching followers (${count})...`);
+      broadcastStatus(tabId, `Fetching followers (${count})...`);
     });
 
     await sleep(PAGE_DELAY_MS);
 
-    await sendStatus(tabId, "Fetching following...");
+    await broadcastStatus(tabId, "Fetching following...");
     const following = await fetchIgList(userId, "following", csrfToken, (count) => {
-      sendStatus(tabId, `Fetching following (${count})...`);
+      broadcastStatus(tabId, `Fetching following (${count})...`);
     });
 
-    await sendStatus(tabId, "Uploading to FOLLOWMATRIX...");
+    const diff = computeFollowDiff(followers, following);
+    const snapshot = {
+      syncedAt: new Date().toISOString(),
+      followersCount: followers.length,
+      followingCount: following.length,
+      notFollowingBack: diff.notFollowingBack,
+      youDontFollowBack: diff.youDontFollowBack,
+      mutuals: diff.mutuals,
+    };
 
-    let uploadRes;
-    try {
-      uploadRes = await fetch(backendUrl, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          followers,
-          following,
-          syncedAt: new Date().toISOString(),
-        }),
-      });
-    } catch {
-      throw new Error(
-        `Cannot reach ${backendUrl}. Make sure your FOLLOWMATRIX server is running.`
-      );
-    }
+    await chrome.storage.local.set({ [SNAPSHOT_KEY]: snapshot });
 
-    const uploadText = await uploadRes.text();
-    let uploadData = {};
-    try {
-      uploadData = JSON.parse(uploadText);
-    } catch {
-      // Non-JSON response handled below
-    }
-
-    if (!uploadRes.ok) {
-      throw new Error(uploadData.error || `Backend error (${uploadRes.status}).`);
-    }
-
-    await sendStatus(
+    isSyncing = false;
+    await broadcastStatus(
       tabId,
-      `Done! ${uploadData.notFollowingBackCount ?? 0} don't follow back.`
+      `Done! ${diff.notFollowingBack.length} don't follow back · ${diff.youDontFollowBack.length} you don't follow back.`,
+      { done: true, snapshot }
     );
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    await sendStatus(tabId, `Error: ${message}`);
-  } finally {
     isSyncing = false;
+    const message = err instanceof Error ? err.message : String(err);
+    await broadcastStatus(tabId, `Error: ${message}`, { error: true });
   }
 }
 
-chrome.runtime.onMessage.addListener((msg, sender) => {
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg?.type === "START_SYNC") {
-    runSync(sender?.tab?.id);
+    runSync(sender?.tab?.id ?? msg?.tabId);
+    sendResponse({ ok: true });
+  } else if (msg?.type === "GET_SYNC_STATE") {
+    sendResponse({ isSyncing, text: currentStatus });
   }
 });

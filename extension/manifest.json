@@ -1,19 +1,20 @@
 {
   "manifest_version": 3,
-  "name": "FOLLOWMATRIX Sync",
-  "version": "1.0.0",
-  "description": "Syncs your Instagram followers/following to FOLLOWMATRIX — no password ever leaves your browser.",
-  "permissions": ["storage", "cookies"],
+  "name": "FOLLOWMATRIX",
+  "version": "2.0.0",
+  "description": "See who doesn't follow you back & who you don't follow back on Instagram — 3D galaxy directly inside the extension.",
+  "permissions": ["storage", "cookies", "sidePanel"],
   "host_permissions": [
-    "https://www.instagram.com/*",
-    "http://localhost:3000/*",
-    "http://127.0.0.1:3000/*"
+    "https://www.instagram.com/*"
   ],
   "background": {
     "service_worker": "background.js"
   },
   "action": {
-    "default_popup": "popup.html"
+    "default_popup": "dashboard.html"
+  },
+  "side_panel": {
+    "default_path": "dashboard.html"
   },
   "content_scripts": [
     {

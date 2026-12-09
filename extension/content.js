@@ -1,7 +1,5 @@
-// FOLLOWMATRIX Sync — content script
-// Only handles the button UI. All network requests happen in background.js
-// (content scripts run inside the page's HTTPS context and get blocked by
-// the browser's mixed-content policy when calling an http:// backend).
+// FOLLOWMATRIX — Content script on instagram.com
+// Provides a convenient floating Sync button on Instagram; sync + storage run in background.js.
 
 function injectButton() {
   if (document.getElementById("followmatrix-sync-btn")) return;
@@ -28,21 +26,22 @@ function injectButton() {
   const status = document.createElement("div");
   Object.assign(status.style, {
     position: "fixed",
-    bottom: "64px",
+    bottom: "68px",
     right: "20px",
     zIndex: 999999,
-    background: "rgba(0,0,0,0.75)",
+    background: "rgba(0,0,0,0.85)",
     color: "white",
-    padding: "6px 10px",
-    borderRadius: "6px",
+    padding: "8px 12px",
+    borderRadius: "8px",
     fontSize: "12px",
     display: "none",
-    maxWidth: "260px",
+    maxWidth: "290px",
+    border: "1px solid rgba(255,255,255,0.15)",
   });
 
   btn.addEventListener("click", () => {
     status.style.display = "block";
-    status.textContent = "Starting...";
+    status.textContent = "Starting sync...";
     btn.disabled = true;
     try {
       chrome.runtime.sendMessage({ type: "START_SYNC" }, () => {
@@ -51,21 +50,19 @@ function injectButton() {
           btn.disabled = false;
         }
       });
-    } catch (err) {
+    } catch {
       status.textContent = "Error: Extension reloaded — refresh this page.";
       btn.disabled = false;
     }
   });
 
   chrome.runtime.onMessage.addListener((msg) => {
-    if (msg.type === "SYNC_STATUS") {
-      status.textContent = msg.text;
-      if (
-        msg.text.startsWith("Done!") ||
-        msg.text.startsWith("Error") ||
-        msg.text.includes("failed") ||
-        msg.text.includes("Set your")
-      ) {
+    if (msg?.type === "SYNC_STATUS") {
+      status.style.display = "block";
+      status.textContent = msg.done
+        ? `${msg.text} Click the FOLLOWMATRIX extension icon to view 3D dashboard.`
+        : msg.text;
+      if (msg.done || msg.error || msg.text?.startsWith("Error")) {
         btn.disabled = false;
       }
     }
