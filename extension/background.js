@@ -9,6 +9,20 @@ const STATE_KEY = "followmatrix_state";
 const LEGACY_SNAPSHOT_KEY = "followmatrix_snapshot";
 const FREE_MONTHLY_SCAN_LIMIT = 5;
 const MAX_PRO_HISTORY = 20;
+const DEFAULT_BACKEND_URL = "http://localhost:3000";
+
+function getBackendUrl(state) {
+  return (state?.backendUrl || DEFAULT_BACKEND_URL).replace(/\/+$/, "");
+}
+
+function trackBackendEvent(state, payload) {
+  const base = getBackendUrl(state);
+  fetch(`${base}/api/track`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ source: "extension", ...payload }),
+  }).catch(() => {});
+}
 
 let isSyncing = false;
 let currentStatus = "";
@@ -129,29 +143,95 @@ async function getIgCookie(name) {
   return cookie?.value || "";
 }
 
-async function fetchIgProfileInfo(userId, csrfToken) {
-  try {
-    const res = await fetch(
-      `https://www.instagram.com/api/v1/users/${encodeURIComponent(userId)}/info/`,
-      {
-        credentials: "include",
-        headers: {
-          "x-ig-app-id": IG_APP_ID,
-          "x-csrftoken": csrfToken,
-          "x-requested-with": "XMLHttpRequest",
-        },
+function isFallbackIgUsername(name) {
+  return !name || /^ig_\d+$/i.test(String(name).trim());
+}
+
+async function fetchIgProfileInfo(userId, csrfToken, existingUsername = "") {
+  const headers = {
+    "x-ig-app-id": IG_APP_ID,
+    "x-csrftoken": csrfToken,
+    "x-requested-with": "XMLHttpRequest",
+  };
+
+  const endpoints = [
+    "https://www.instagram.com/api/v1/accounts/current_user/?edit=true",
+    `https://www.instagram.com/api/v1/users/${encodeURIComponent(userId)}/info/`,
+    `https://i.instagram.com/api/v1/users/${encodeURIComponent(userId)}/info/`,
+  ];
+
+  for (const url of endpoints) {
+    try {
+      const res = await fetch(url, { credentials: "include", headers });
+      if (!res.ok) continue;
+      const data = await res.json();
+      const u = data?.user;
+      if (u?.username && !isFallbackIgUsername(u.username)) {
+        return {
+          username: u.username,
+          fullName: u.full_name || "",
+        };
       }
-    );
-    if (!res.ok) return { username: `ig_${userId}`, fullName: "" };
-    const data = await res.json();
-    const u = data?.user;
-    return {
-      username: u?.username || `ig_${userId}`,
-      fullName: u?.full_name || "",
-    };
-  } catch {
-    return { username: `ig_${userId}`, fullName: "" };
+    } catch {
+      // Try next endpoint
+    }
   }
+
+  // Fallback: parse logged-in viewer username from instagram.com HTML payload
+  try {
+    const htmlRes = await fetch("https://www.instagram.com/", {
+      credentials: "include",
+    });
+    if (htmlRes.ok) {
+      const html = await htmlRes.text();
+      const viewerMatch =
+        html.match(/"viewer":\{[^}]*?"username":"([a-zA-Z0-9._]+)"/) ||
+        html.match(new RegExp(`"id":"${userId}"[^}]*?"username":"([a-zA-Z0-9._]+)"`)) ||
+        html.match(/"username":"([a-zA-Z0-9._]+)"[^}]*?"is_supervised_user"/);
+      if (viewerMatch?.[1] && !isFallbackIgUsername(viewerMatch[1])) {
+        return { username: viewerMatch[1], fullName: "" };
+      }
+    }
+  } catch {
+    // Ignore HTML fallback errors
+  }
+
+  // Never overwrite a real previously-known username with ig_<id>
+  if (existingUsername && !isFallbackIgUsername(existingUsername)) {
+    return { username: existingUsername, fullName: "" };
+  }
+
+  return { username: `ig_${userId}`, fullName: "" };
+}
+
+async function healFallbackProfileUsernames(state) {
+  if (!state?.profiles) return state;
+  const entries = Object.values(state.profiles);
+  const needsHeal = entries.filter((p) => isFallbackIgUsername(p?.username));
+  if (needsHeal.length === 0) return state;
+
+  const [cookieUid, csrfToken] = await Promise.all([
+    getIgCookie("ds_user_id"),
+    getIgCookie("csrftoken"),
+  ]);
+  if (!cookieUid) return state;
+
+  let changed = false;
+  for (const p of needsHeal) {
+    const targetId = p.userId && p.userId !== "default" ? p.userId : cookieUid;
+    if (targetId !== cookieUid) continue;
+    const resolved = await fetchIgProfileInfo(targetId, csrfToken, p.username);
+    if (resolved.username && !isFallbackIgUsername(resolved.username)) {
+      p.username = resolved.username;
+      if (resolved.fullName) p.fullName = resolved.fullName;
+      changed = true;
+    }
+  }
+
+  if (changed) {
+    await saveState(state);
+  }
+  return state;
 }
 
 async function fetchIgList(userId, kind, csrfToken, onProgress) {
@@ -271,7 +351,8 @@ async function runSync(tabId) {
     }
 
     await broadcastStatus(tabId, "Detecting Instagram profile...");
-    const profileInfo = await fetchIgProfileInfo(userId, csrfToken);
+    const prevUsername = state.profiles?.[userId]?.username || "";
+    const profileInfo = await fetchIgProfileInfo(userId, csrfToken, prevUsername);
 
     let fCount = 0;
     let gCount = 0;
@@ -338,6 +419,20 @@ async function runSync(tabId) {
 
     await saveState(state);
 
+    trackBackendEvent(state, {
+      eventType: "sync_completed",
+      igUserId: userId,
+      igUsername: profileInfo.username,
+      plan: state.plan,
+      followersCount: followers.length,
+      followingCount: following.length,
+      details: {
+        notFollowingBackCount: diff.notFollowingBack.length,
+        youDontFollowBackCount: diff.youDontFollowBack.length,
+        mutualsCount: diff.mutuals.length,
+      },
+    });
+
     isSyncing = false;
     await broadcastStatus(
       tabId,
@@ -347,6 +442,14 @@ async function runSync(tabId) {
   } catch (err) {
     isSyncing = false;
     const message = err instanceof Error ? err.message : String(err);
+    loadState()
+      .then((st) =>
+        trackBackendEvent(st, {
+          eventType: "sync_failed",
+          details: { error: message },
+        })
+      )
+      .catch(() => {});
     await broadcastStatus(tabId, `Error: ${message}`, { error: true });
   }
 }
@@ -359,21 +462,71 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
 
   if (msg?.type === "GET_SYNC_STATE") {
-    loadState().then((state) => {
-      sendResponse({ isSyncing, text: currentStatus, state });
-    });
+    loadState()
+      .then((state) => healFallbackProfileUsernames(state))
+      .then((state) => {
+        sendResponse({ isSyncing, text: currentStatus, state });
+      });
     return true;
+  }
+
+  if (msg?.type === "IG_VIEWER_HINT" && msg?.username) {
+    const cleanUsername = String(msg.username).trim().replace(/^@/, "");
+    if (!cleanUsername || isFallbackIgUsername(cleanUsername)) return false;
+    loadState().then(async (state) => {
+      const cookieUid = await getIgCookie("ds_user_id");
+      const target =
+        (cookieUid && state.profiles?.[cookieUid]) ||
+        (state.activeProfileId && state.profiles?.[state.activeProfileId]) ||
+        null;
+      if (target && isFallbackIgUsername(target.username)) {
+        target.username = cleanUsername;
+        await saveState(state);
+      }
+    });
+    return false;
   }
 
   if (msg?.type === "ACTIVATE_PRO") {
     loadState().then(async (state) => {
       const key = (msg.key || "").trim();
-      if (!msg.demo && !isValidProKey(key)) {
+      const activeProfile =
+        (state.activeProfileId && state.profiles?.[state.activeProfileId]) || null;
+
+      let verifiedByServer = false;
+      try {
+        const res = await fetch(`${getBackendUrl(state)}/api/license/verify`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            demo: Boolean(msg.demo),
+            key,
+            source: "extension",
+            igUserId: activeProfile?.userId || null,
+            igUsername: activeProfile?.username || null,
+          }),
+        });
+        const data = await res.json().catch(() => null);
+        if (res.ok && data?.ok) {
+          verifiedByServer = true;
+        } else if (res.status >= 400 && res.status < 500) {
+          sendResponse({
+            ok: false,
+            error: data?.error || "Invalid Pro license key.",
+          });
+          return;
+        }
+      } catch {
+        // Backend unreachable — fallback to local key check
+      }
+
+      if (!verifiedByServer && !msg.demo && !isValidProKey(key)) {
         sendResponse({ ok: false, error: "Invalid Pro license key." });
         return;
       }
+
       state.plan = "pro";
-      state.licenseKey = msg.demo ? "FM-PRO-DEMO" : key.toUpperCase();
+      state.licenseKey = msg.demo ? "FM-PRO-2026" : key.toUpperCase();
       await saveState(state);
       sendResponse({ ok: true, state });
     });
@@ -387,9 +540,33 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         state.theme = "nebula";
       }
       await saveState(state);
+      const activeProfile =
+        (state.activeProfileId && state.profiles?.[state.activeProfileId]) || null;
+      trackBackendEvent(state, {
+        eventType: "plan_switched",
+        igUserId: activeProfile?.userId || null,
+        igUsername: activeProfile?.username || null,
+        plan: state.plan,
+      });
       sendResponse({ ok: true, state });
     });
     return true;
+  }
+
+  if (msg?.type === "TRACK_PDF") {
+    loadState().then((state) => {
+      const activeProfile =
+        (state.activeProfileId && state.profiles?.[state.activeProfileId]) || null;
+      trackBackendEvent(state, {
+        eventType: "pdf_downloaded",
+        igUserId: activeProfile?.userId || null,
+        igUsername: msg.username || activeProfile?.username || null,
+        plan: state.plan,
+        followersCount: msg.followersCount,
+        followingCount: msg.followingCount,
+      });
+    });
+    return false;
   }
 
   if (msg?.type === "SET_PREFS") {

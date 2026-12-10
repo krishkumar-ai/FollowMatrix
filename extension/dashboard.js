@@ -249,6 +249,13 @@ function renderList() {
   userList.appendChild(frag);
 }
 
+function formatProfileHandle(username) {
+  if (!username || /^ig_\d+$/i.test(String(username).trim())) {
+    return "instagram_user";
+  }
+  return username;
+}
+
 function renderAll() {
   if (!appState) return;
   const isPro = appState.plan === "pro";
@@ -287,7 +294,7 @@ function renderAll() {
         (p) =>
           `<option value="${p.userId}" ${
             p.userId === activeProfile?.userId ? "selected" : ""
-          }>@${p.username} (${(p.snapshots || []).length})</option>`
+          }>@${formatProfileHandle(p.username)} (${(p.snapshots || []).length})</option>`
       )
       .join("");
   } else {
@@ -314,7 +321,7 @@ function renderAll() {
   const snap = getCurrentSnapshot();
   if (!snap) {
     syncedAtText.textContent = activeProfile
-      ? `@${activeProfile.username}`
+      ? `@${formatProfileHandle(activeProfile.username)}`
       : "100% local in-extension analytics";
     statFollowers.textContent = "0";
     statFollowing.textContent = "0";
@@ -335,7 +342,7 @@ function renderAll() {
   }
 
   emptyState.style.display = "none";
-  syncedAtText.textContent = `@${activeProfile?.username || "instagram"} · ${new Date(
+  syncedAtText.textContent = `@${formatProfileHandle(activeProfile?.username)} · ${new Date(
     snap.syncedAt
   ).toLocaleString()}`;
 
@@ -514,7 +521,7 @@ function triggerPdfDownload() {
       : snap.followersCount;
 
   window.FollowMatrixPdf.downloadFollowMatrixPdf({
-    accountName: profile?.username || "instagram",
+    accountName: formatProfileHandle(profile?.username),
     syncedAt: snap.syncedAt,
     followersCount: snap.followersCount,
     followingCount: snap.followingCount,
@@ -526,6 +533,13 @@ function triggerPdfDownload() {
     followBackRate,
     reciprocityScore,
     fanRatio,
+  });
+
+  chrome.runtime.sendMessage({
+    type: "TRACK_PDF",
+    username: formatProfileHandle(profile?.username),
+    followersCount: snap.followersCount,
+    followingCount: snap.followingCount,
   });
 }
 

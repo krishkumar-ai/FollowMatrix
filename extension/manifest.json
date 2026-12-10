@@ -10,7 +10,9 @@
   },
   "permissions": ["storage", "cookies", "sidePanel"],
   "host_permissions": [
-    "https://www.instagram.com/*"
+    "https://www.instagram.com/*",
+    "http://localhost:3000/*",
+    "https://*.vercel.app/*"
   ],
   "background": {
     "service_worker": "background.js"

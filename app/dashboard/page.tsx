@@ -243,21 +243,30 @@ export default function Dashboard() {
       try {
         const res = await fetch("/api/snapshot", { cache: "no-store" });
         const data = await res.json();
+        if (data?.userPlan === "pro") {
+          base.plan = "pro";
+        }
         if (data?.snapshot) {
+          const histList =
+            Array.isArray(data.history) && data.history.length > 0
+              ? data.history
+              : [data.snapshot];
           base.profiles["synced"] = {
             id: "synced",
-            username: "synced_account",
-            snapshots: [
-              {
-                id: "cloud-latest",
-                synced_at: data.snapshot.synced_at,
-                followers_count: data.snapshot.followers_count,
-                following_count: data.snapshot.following_count,
-                not_following_back: data.snapshot.not_following_back || [],
-                you_dont_follow_back: data.snapshot.you_dont_follow_back || [],
-                mutuals: data.snapshot.mutuals || [],
-              },
-            ],
+            username:
+              data.igUsername ||
+              data.snapshot.account_username ||
+              "instagram_account",
+            snapshots: histList.map((s: StoredSnapshot) => ({
+              id: s.id || "cloud-latest",
+              synced_at: s.synced_at,
+              followers_count: s.followers_count,
+              following_count: s.following_count,
+              not_following_back: s.not_following_back || [],
+              you_dont_follow_back: s.you_dont_follow_back || [],
+              mutuals: s.mutuals || [],
+              followers: s.followers,
+            })),
           };
           base.activeProfileId = "synced";
         }
@@ -305,6 +314,18 @@ export default function Dashboard() {
       });
       setSelectedSnapIdx(0);
       setSyncingText(null);
+      fetch("/api/track", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          eventType: "demo_scan",
+          source: "web",
+          igUsername: "krish_personal",
+          plan: webState.plan,
+          followersCount: sample.personal.snapshots[0].followers_count,
+          followingCount: sample.personal.snapshots[0].following_count,
+        }),
+      }).catch(() => {});
     }, 650);
   }
 
@@ -332,14 +353,34 @@ export default function Dashboard() {
     }
   }
 
-  function activateProKey(demo = false) {
-    if (!demo && !isValidProKey(licenseInput)) {
-      setLicenseError("Invalid license key. Try demo key: FM-PRO-2026");
-      return;
-    }
+  async function activateProKey(demo = false) {
     setLicenseError(null);
-    setShowModal(false);
-    persist({ ...webState, plan: "pro" });
+    try {
+      const res = await fetch("/api/license/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          demo,
+          key: licenseInput,
+          source: "web",
+          igUsername: activeProfile?.username || null,
+        }),
+      });
+      const d = await res.json();
+      if (!res.ok || !d?.ok) {
+        setLicenseError(d?.error || "Invalid license key. Try demo key: FM-PRO-2026");
+        return;
+      }
+      setShowModal(false);
+      persist({ ...webState, plan: "pro" });
+    } catch {
+      if (!demo && !isValidProKey(licenseInput)) {
+        setLicenseError("Invalid license key. Try demo key: FM-PRO-2026");
+        return;
+      }
+      setShowModal(false);
+      persist({ ...webState, plan: "pro" });
+    }
   }
 
   const isPro = webState.plan === "pro";
@@ -455,6 +496,22 @@ export default function Dashboard() {
       reciprocityScore: metrics?.reciprocityScore,
       fanRatio: metrics?.fanRatio,
     });
+    fetch("/api/track", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        eventType: "pdf_downloaded",
+        source: "web",
+        igUsername: activeProfile.username,
+        plan: webState.plan,
+        followersCount: snapshot.followers_count,
+        followingCount: snapshot.following_count,
+        details: {
+          notFollowingBackCount: snapshot.not_following_back.length,
+          youDontFollowBackCount: snapshot.you_dont_follow_back.length,
+        },
+      }),
+    }).catch(() => {});
   }
 
   const scansLeft = Math.max(FREE_MONTHLY_SCAN_LIMIT - webState.scanUsage.count, 0);

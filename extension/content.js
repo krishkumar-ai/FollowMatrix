@@ -1,7 +1,39 @@
 // FOLLOWMATRIX — Content script on instagram.com
 // Provides a convenient floating Sync button on Instagram; sync + storage run in background.js.
 
+function sendViewerUsernameHint() {
+  try {
+    const reserved = new Set([
+      "explore",
+      "reels",
+      "direct",
+      "accounts",
+      "stories",
+      "notifications",
+      "create",
+      "p",
+      "reel",
+      "tv",
+    ]);
+    const imgs = Array.from(document.querySelectorAll('a[href^="/"] img[alt*="profile picture"]'));
+    for (const img of imgs) {
+      const link = img.closest("a[href]");
+      const href = link?.getAttribute("href") || "";
+      const m = href.match(/^\/([a-zA-Z0-9._]+)\/?$/);
+      if (m?.[1] && !reserved.has(m[1].toLowerCase())) {
+        chrome.runtime.sendMessage({ type: "IG_VIEWER_HINT", username: m[1] }, () => {
+          void chrome.runtime.lastError;
+        });
+        return;
+      }
+    }
+  } catch {
+    // Ignore DOM detection errors
+  }
+}
+
 function injectButton() {
+  sendViewerUsernameHint();
   if (document.getElementById("followmatrix-sync-btn")) return;
 
   const btn = document.createElement("button");
