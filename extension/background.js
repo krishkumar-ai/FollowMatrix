@@ -3,7 +3,8 @@
 // and powers both Free Bar Comparison and Pro Crazy 3D / History / PDF / Multi-Profile.
 
 const IG_APP_ID = "936619743392459";
-const PAGE_DELAY_MS = 1500;
+const PAGE_DELAY_MS = 250;
+const MAX_RETRIES = 3;
 const STATE_KEY = "followmatrix_state";
 const LEGACY_SNAPSHOT_KEY = "followmatrix_snapshot";
 const FREE_MONTHLY_SCAN_LIMIT = 5;
@@ -156,33 +157,48 @@ async function fetchIgProfileInfo(userId, csrfToken) {
 async function fetchIgList(userId, kind, csrfToken, onProgress) {
   const results = [];
   const seen = new Set();
+  const seenPks = new Set();
+  const seenCursors = new Set();
   let nextMaxId = null;
 
   do {
-    const query = new URLSearchParams({ count: "50" });
+    const query = new URLSearchParams({
+      count: "100",
+      search_surface: "follow_list_page",
+    });
     if (nextMaxId) query.set("max_id", nextMaxId);
 
     const url = `https://www.instagram.com/api/v1/friendships/${encodeURIComponent(
       userId
     )}/${kind}/?${query.toString()}`;
 
-    const res = await fetch(url, {
-      credentials: "include",
-      headers: {
-        "x-ig-app-id": IG_APP_ID,
-        "x-csrftoken": csrfToken,
-        "x-requested-with": "XMLHttpRequest",
-      },
-    });
+    let res = null;
+    for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+      res = await fetch(url, {
+        credentials: "include",
+        headers: {
+          "x-ig-app-id": IG_APP_ID,
+          "x-csrftoken": csrfToken,
+          "x-requested-with": "XMLHttpRequest",
+        },
+      });
+      if (res.status === 429 || res.status >= 500) {
+        if (attempt < MAX_RETRIES) {
+          await sleep(2000 * (attempt + 1));
+          continue;
+        }
+      }
+      break;
+    }
 
-    if (!res.ok) {
-      if (res.status === 401 || res.status === 403) {
+    if (!res || !res.ok) {
+      if (res?.status === 401 || res?.status === 403) {
         throw new Error("Instagram session expired. Refresh instagram.com and log in.");
       }
-      if (res.status === 429) {
-        throw new Error("Instagram rate-limited (429). Wait a few minutes and retry.");
+      if (res?.status === 429) {
+        throw new Error("Instagram rate-limited (429). Wait a minute and retry.");
       }
-      throw new Error(`Instagram ${kind} fetch failed (${res.status}).`);
+      throw new Error(`Instagram ${kind} fetch failed (${res?.status ?? "network"}).`);
     }
 
     const bodyText = await res.text();
@@ -196,18 +212,26 @@ async function fetchIgList(userId, kind, csrfToken, onProgress) {
     for (const u of data.users || []) {
       if (!u || !u.username) continue;
       const key = u.username.toLowerCase();
-      if (seen.has(key)) continue;
+      const pk = u.pk ?? u.id ? String(u.pk ?? u.id) : "";
+      if (seen.has(key) || (pk && seenPks.has(pk))) continue;
       seen.add(key);
+      if (pk) seenPks.add(pk);
       results.push({
         username: u.username,
-        pk: String(u.pk ?? u.id ?? ""),
+        pk,
         full_name: u.full_name || "",
       });
     }
 
     onProgress(results.length);
-    nextMaxId = data.next_max_id || null;
-    if (nextMaxId) await sleep(PAGE_DELAY_MS);
+    const candidateNext = data.next_max_id ? String(data.next_max_id) : null;
+    if (!candidateNext || seenCursors.has(candidateNext)) {
+      nextMaxId = null;
+    } else {
+      seenCursors.add(candidateNext);
+      nextMaxId = candidateNext;
+      await sleep(PAGE_DELAY_MS);
+    }
   } while (nextMaxId);
 
   return results;
@@ -249,17 +273,26 @@ async function runSync(tabId) {
     await broadcastStatus(tabId, "Detecting Instagram profile...");
     const profileInfo = await fetchIgProfileInfo(userId, csrfToken);
 
-    await broadcastStatus(tabId, `Fetching followers for @${profileInfo.username}...`);
-    const followers = await fetchIgList(userId, "followers", csrfToken, (count) => {
-      broadcastStatus(tabId, `Fetching followers (${count})...`);
-    });
+    let fCount = 0;
+    let gCount = 0;
+    const emitProgress = () => {
+      broadcastStatus(
+        tabId,
+        `Syncing @${profileInfo.username} (Followers: ${fCount} · Following: ${gCount})...`
+      );
+    };
 
-    await sleep(PAGE_DELAY_MS);
-
-    await broadcastStatus(tabId, `Fetching following for @${profileInfo.username}...`);
-    const following = await fetchIgList(userId, "following", csrfToken, (count) => {
-      broadcastStatus(tabId, `Fetching following (${count})...`);
-    });
+    await broadcastStatus(tabId, `Syncing @${profileInfo.username}...`);
+    const [followers, following] = await Promise.all([
+      fetchIgList(userId, "followers", csrfToken, (count) => {
+        fCount = count;
+        emitProgress();
+      }),
+      fetchIgList(userId, "following", csrfToken, (count) => {
+        gCount = count;
+        emitProgress();
+      }),
+    ]);
 
     const diff = computeFollowDiff(followers, following);
     const snapshot = {

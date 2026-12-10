@@ -60,7 +60,7 @@ function injectButton() {
     if (msg?.type === "SYNC_STATUS") {
       status.style.display = "block";
       status.textContent = msg.done
-        ? `${msg.text} Click the FOLLOWMATRIX extension icon to view 3D dashboard.`
+        ? `${msg.text} Click the FOLLOWMATRIX extension icon to view Follow Matrix dashboard.`
         : msg.text;
       if (msg.done || msg.error || msg.text?.startsWith("Error")) {
         btn.disabled = false;

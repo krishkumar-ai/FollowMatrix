@@ -26,6 +26,15 @@ describe("generatePdfBytes", () => {
     expect(text.startsWith("%PDF-1.4")).toBe(true);
     expect(text.trimEnd().endsWith("%%EOF")).toBe(true);
     expect(text).toContain("FOLLOWMATRIX");
+    expect(text).toContain("Executive Summary");
+    expect(text).toContain("Follow Back Rate");
+    expect(text).toContain("Who Doesn't Follow You Back");
+    expect(text).toContain("Who You Don't Follow Back");
+    expect(text).toContain("(Username) Tj");
+    expect(text).toContain("(Name) Tj");
+    expect(text).not.toContain("(Followed On) Tj");
+    expect(text).not.toContain("(Notes) Tj");
+    expect(text).toContain("Dream Big");
     expect(text).toContain("Page 2 of");
   });
 });

@@ -13,7 +13,7 @@ export default function Home() {
         <p className="text-gray-400 mt-3 text-sm sm:text-base">
           See who doesn&apos;t follow you back &amp; who you don&apos;t follow back right
           inside your Chrome extension or web dashboard — with Free Bar Charts and Pro
-          3D Vortex Analytics.
+          Cosmic Orbit Analytics.
         </p>
 
         <div className="flex flex-wrap items-center justify-center gap-3 mt-7">
@@ -88,7 +88,7 @@ export default function Home() {
             </div>
             <ul className="mt-4 space-y-2 text-sm text-gray-200">
               <li>• Unlimited monthly scans</li>
-              <li>• Crazy 3D Vortex, DNA Helix &amp; Matrix Tower</li>
+              <li>• Cosmic Orbit Dashboard, Distribution &amp; Trends</li>
               <li>• Previous scan history &amp; new unfollowers diff</li>
               <li>• Download dated PDF analytics reports</li>
               <li>• Multiple Instagram account profiles</li>

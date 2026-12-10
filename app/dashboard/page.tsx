@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import ComparisonBarChart from "@/components/ComparisonBarChart";
 import type { GalaxyMode, GalaxyPerson } from "@/components/FollowerGalaxy";
+import { Component as AiLoader } from "@/components/ui/ai-loader";
 import {
   computeAdvancedMetrics,
   computeFollowDiff,
@@ -19,8 +20,8 @@ import { downloadFollowMatrixPdf } from "@/lib/pdfReport";
 const FollowerGalaxy = dynamic(() => import("@/components/FollowerGalaxy"), {
   ssr: false,
   loading: () => (
-    <div className="h-[490px] rounded-xl border border-white/10 bg-white/[0.02] flex items-center justify-center text-sm text-gray-400">
-      Initializing 3D Vortex...
+    <div className="h-[490px] rounded-2xl border border-purple-500/25 bg-[#050612] flex items-center justify-center text-sm text-indigo-300">
+      Loading Cosmic Follow Matrix...
     </div>
   ),
 });
@@ -197,6 +198,7 @@ export default function Dashboard() {
     profiles: {},
   });
   const [loading, setLoading] = useState(true);
+  const [syncingText, setSyncingText] = useState<string | null>(null);
   const [selectedSnapIdx, setSelectedSnapIdx] = useState(0);
   const [search, setSearch] = useState("");
   const [showMutuals, setShowMutuals] = useState(false);
@@ -286,37 +288,48 @@ export default function Dashboard() {
       setShowModal(true);
       return;
     }
-    const sample = createSampleProfiles();
-    persist({
-      ...webState,
-      activeProfileId: "personal",
-      scanUsage: {
-        month: getMonthKey(),
-        count: webState.scanUsage.count + 1,
-      },
-      profiles: {
-        ...webState.profiles,
-        ...(webState.plan === "pro" ? sample : { personal: sample.personal }),
-      },
-    });
-    setSelectedSnapIdx(0);
+    setSyncingText("Analyzing followers & building Follow Matrix...");
+    setTimeout(() => {
+      const sample = createSampleProfiles();
+      persist({
+        ...webState,
+        activeProfileId: "personal",
+        scanUsage: {
+          month: getMonthKey(),
+          count: webState.scanUsage.count + 1,
+        },
+        profiles: {
+          ...webState.profiles,
+          ...(webState.plan === "pro" ? sample : { personal: sample.personal }),
+        },
+      });
+      setSelectedSnapIdx(0);
+      setSyncingText(null);
+    }, 650);
   }
 
   async function handleRestoreSession(e: FormEvent) {
     e.preventDefault();
     if (!restoreToken.trim()) return;
     setRestoreError(null);
-    const res = await fetch("/api/session", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ token: restoreToken.trim() }),
-    });
-    const d = await res.json();
-    if (!res.ok) {
-      setRestoreError(d.error || "Invalid sync token.");
-      return;
+    setSyncingText("Syncing snapshot from session token...");
+    try {
+      const res = await fetch("/api/session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: restoreToken.trim() }),
+      });
+      const d = await res.json();
+      if (!res.ok) {
+        setRestoreError(d.error || "Invalid sync token.");
+        setSyncingText(null);
+        return;
+      }
+      window.location.reload();
+    } catch {
+      setRestoreError("Network error while restoring session.");
+      setSyncingText(null);
     }
-    window.location.reload();
   }
 
   function activateProKey(demo = false) {
@@ -398,6 +411,27 @@ export default function Dashboard() {
     ? filterUsers(snapshot.you_dont_follow_back)
     : [];
   const mutualsFiltered = snapshot ? filterUsers(snapshot.mutuals) : [];
+
+  const unifiedSearchResults = useMemo(() => {
+    if (!q || !snapshot) return [];
+    return [
+      ...notFollowingBackFiltered.map((u) => ({
+        user: u,
+        section: "Doesn't follow you back" as const,
+        tone: "red" as const,
+      })),
+      ...youDontFollowBackFiltered.map((u) => ({
+        user: u,
+        section: "You don't follow back" as const,
+        tone: "blue" as const,
+      })),
+      ...mutualsFiltered.map((u) => ({
+        user: u,
+        section: "Mutuals" as const,
+        tone: "green" as const,
+      })),
+    ];
+  }, [q, snapshot, notFollowingBackFiltered, youDontFollowBackFiltered, mutualsFiltered]);
 
   function copyUsernames(label: string, users: IgUser[]) {
     navigator.clipboard.writeText(users.map((u) => `@${u.username}`).join("\n"));
@@ -541,14 +575,21 @@ export default function Dashboard() {
           </div>
         )}
 
-        {loading && <p className="opacity-70 text-sm">Loading dashboard...</p>}
+        {(loading || syncingText) && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#040614]/90 backdrop-blur-md p-6">
+            <AiLoader
+              label="Syncing"
+              subtitle={syncingText || "Syncing Follow Matrix snapshot..."}
+            />
+          </div>
+        )}
 
         {!loading && !snapshot && (
           <div className={`border rounded-2xl p-6 max-w-xl ${theme.card}`}>
             <h2 className="font-semibold text-base mb-1">No scan data loaded yet</h2>
             <p className="text-sm opacity-75 mb-4">
               Click <b>Simulate Scan / Demo</b> above to preview the Free Bar Graph &amp;
-              Pro Crazy 3D Vortex, or use our Chrome extension directly on instagram.com.
+              Pro Cosmic Follow Matrix Analytics, or use our Chrome extension directly on instagram.com.
             </p>
             <form onSubmit={handleRestoreSession} className="flex gap-2">
               <input
@@ -654,9 +695,9 @@ export default function Dashboard() {
                 />
                 <div className="rounded-xl border border-dashed border-amber-500/40 bg-amber-500/10 p-4 flex flex-wrap items-center justify-between gap-3">
                   <div className="text-xs sm:text-sm">
-                    <b>Pro Unlocked Experience:</b> Crazy 3D Spiral Vortex / DNA Helix /
-                    Matrix Tower, Previous Scan History, Dated PDF Reports, Multi-Account
-                    &amp; Custom Themes.
+                    <b>Pro Unlocked Experience:</b> Cosmic Orbit Dashboard, Overall Stats,
+                    Follow Distribution &amp; Trends, Previous Scan History, Custom PDF Reports,
+                    Multi-Account &amp; Custom Themes.
                   </div>
                   <button
                     onClick={() => setShowModal(true)}
@@ -669,18 +710,26 @@ export default function Dashboard() {
             ) : (
               <FollowerGalaxy
                 people={galaxyPeople}
-                mode={webState.galaxyMode}
-                onModeChange={(galaxyMode) => persist({ ...webState, galaxyMode })}
-                accentColor={theme.accent}
+                snapshots={snapshots.map((s) => ({
+                  syncedAt: s.synced_at,
+                  notFollowingBackCount: s.not_following_back.length,
+                  youDontFollowBackCount: s.you_dont_follow_back.length,
+                  mutualsCount: s.mutuals.length,
+                }))}
+                onSelectRelation={(rel) => {
+                  if (rel === "mutual") setShowMutuals(true);
+                  const el = document.getElementById("user-lists-anchor");
+                  el?.scrollIntoView({ behavior: "smooth", block: "start" });
+                }}
               />
             )}
 
-            <div className="mt-8 flex flex-wrap items-center justify-between gap-3">
+            <div id="user-lists-anchor" className="mt-8 flex flex-wrap items-center justify-between gap-3">
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search @username or name..."
-                className={`w-full sm:w-72 px-3 py-2 rounded-lg border text-sm focus:outline-none ${theme.card}`}
+                placeholder="Search any @username or name across all sections..."
+                className={`w-full sm:w-96 px-3.5 py-2 rounded-lg border text-sm focus:outline-none focus:border-purple-400/60 ${theme.card}`}
               />
               <div className="flex items-center gap-2">
                 <button
@@ -697,6 +746,67 @@ export default function Dashboard() {
                 </button>
               </div>
             </div>
+
+            {q && (
+              <section className={`mt-4 border rounded-xl p-5 ${theme.card}`}>
+                <div className="flex items-center justify-between gap-2 mb-3">
+                  <div>
+                    <h2 className="font-semibold text-sm">
+                      Global Search Results{" "}
+                      <span className="opacity-65">({unifiedSearchResults.length} matches)</span>
+                    </h2>
+                    <p className="text-xs opacity-65">
+                      Showing where &ldquo;{search.trim()}&rdquo; lies across Doesn&apos;t follow back, You don&apos;t follow back &amp; Mutuals
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => setSearch("")}
+                    className="text-xs px-2.5 py-1 rounded-md border border-white/15 hover:bg-white/10"
+                  >
+                    Clear
+                  </button>
+                </div>
+                {unifiedSearchResults.length === 0 ? (
+                  <p className="text-sm opacity-60">
+                    No follower or following matched &ldquo;{search.trim()}&rdquo;.
+                  </p>
+                ) : (
+                  <div className="flex flex-wrap gap-2 max-h-72 overflow-y-auto pr-1">
+                    {unifiedSearchResults.map(({ user: u, section, tone }) => {
+                      const badgeCls =
+                        tone === "red"
+                          ? "bg-red-500/15 border-red-500/35 text-red-300"
+                          : tone === "blue"
+                            ? "bg-sky-500/15 border-sky-500/35 text-sky-300"
+                            : "bg-emerald-500/15 border-emerald-500/35 text-emerald-300";
+                      const tagCls =
+                        tone === "red"
+                          ? "bg-red-500/25 text-red-200"
+                          : tone === "blue"
+                            ? "bg-sky-500/25 text-sky-200"
+                            : "bg-emerald-500/25 text-emerald-200";
+                      return (
+                        <a
+                          key={`${tone}-${u.username}`}
+                          href={`https://www.instagram.com/${encodeURIComponent(u.username)}/`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full border text-xs transition hover:brightness-110 ${badgeCls}`}
+                        >
+                          <span className="font-semibold">@{u.username}</span>
+                          {u.full_name && (
+                            <span className="opacity-75">({u.full_name})</span>
+                          )}
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${tagCls}`}>
+                            {section}
+                          </span>
+                        </a>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            )}
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-5">
               <UserListCard
@@ -745,7 +855,7 @@ export default function Dashboard() {
             <div className="w-full max-w-md rounded-2xl bg-[#101018] text-white border border-white/15 p-6">
               <h3 className="text-lg font-bold">Upgrade to FOLLOWMATRIX Pro</h3>
               <p className="text-xs text-gray-400 mt-1">
-                Choose a plan for unlimited scans, Crazy 3D, PDF reports, history &amp; themes:
+                Choose a plan for unlimited scans, Cosmic Analytics, PDF reports, history &amp; themes:
               </p>
               <div className="grid grid-cols-2 gap-2 mt-3 mb-4">
                 {PRO_PLANS.map((p) => (

@@ -45,6 +45,8 @@ const tabButtons = Array.from(document.querySelectorAll(".tab"));
 const modePills = Array.from(document.querySelectorAll(".mode-pill"));
 
 const proModal = document.getElementById("proModal");
+const syncLoaderOverlay = document.getElementById("syncLoaderOverlay");
+const syncLoaderStatus = document.getElementById("syncLoaderStatus");
 const licenseInput = document.getElementById("licenseInput");
 const licenseErr = document.getElementById("licenseErr");
 const closeModalBtn = document.getElementById("closeModalBtn");
@@ -157,34 +159,34 @@ function renderBarGraph(snapshot) {
     : "Sync to populate graph";
 }
 
+function setSyncLoading(active, statusText) {
+  if (!syncLoaderOverlay) return;
+  syncLoaderOverlay.classList.toggle("open", Boolean(active));
+  if (statusText && syncLoaderStatus) {
+    syncLoaderStatus.textContent = statusText;
+  }
+}
+
 function getFilteredUsers() {
   const snap = getCurrentSnapshot();
   if (!snap) return [];
-  const raw = snap[activeTab] || [];
   const q = searchInput.value.trim().toLowerCase();
-  if (!q) return raw;
-  return raw.filter(
-    (u) =>
-      u.username.toLowerCase().includes(q) ||
-      (u.full_name || "").toLowerCase().includes(q)
-  );
-}
-
-function renderList() {
-  const snap = getCurrentSnapshot();
-  const users = getFilteredUsers();
-  userList.innerHTML = "";
-
-  if (!snap) {
-    userList.innerHTML =
-      '<span style="font-size:12px;color:var(--muted);">Click "Sync Instagram" to load your comparison.</span>';
-    return;
-  }
-
-  if (users.length === 0) {
-    userList.innerHTML =
-      '<span style="font-size:12px;color:var(--muted);">No matching accounts in this tab.</span>';
-    return;
+  if (q) {
+    const matches = [];
+    const pushMatches = (arr, section, tone) => {
+      for (const u of arr || []) {
+        if (
+          u.username.toLowerCase().includes(q) ||
+          (u.full_name || "").toLowerCase().includes(q)
+        ) {
+          matches.push({ user: u, section, tone });
+        }
+      }
+    };
+    pushMatches(snap.notFollowingBack, "Doesn't follow back", "red");
+    pushMatches(snap.youDontFollowBack, "You don't follow back", "blue");
+    pushMatches(snap.mutuals, "Mutuals", "green");
+    return matches;
   }
 
   const tone =
@@ -193,16 +195,55 @@ function renderList() {
       : activeTab === "youDontFollowBack"
         ? "blue"
         : "green";
+  return (snap[activeTab] || []).map((u) => ({ user: u, section: null, tone }));
+}
+
+function renderList() {
+  const snap = getCurrentSnapshot();
+  const entries = getFilteredUsers();
+  const q = searchInput.value.trim();
+  userList.innerHTML = "";
+
+  if (!snap) {
+    userList.innerHTML =
+      '<span style="font-size:12px;color:var(--muted);">Click "Sync Instagram" to load your comparison.</span>';
+    return;
+  }
+
+  if (entries.length === 0) {
+    userList.innerHTML = q
+      ? `<span style="font-size:12px;color:var(--muted);">No accounts matched "${q}" across any section.</span>`
+      : '<span style="font-size:12px;color:var(--muted);">No matching accounts in this tab.</span>';
+    return;
+  }
 
   const frag = document.createDocumentFragment();
-  for (const u of users) {
+  if (q) {
+    const info = document.createElement("div");
+    info.style.cssText = "width:100%;font-size:10.5px;color:var(--muted);margin-bottom:2px;";
+    info.textContent = `Showing ${entries.length} match${entries.length === 1 ? "" : "es"} across all lists:`;
+    frag.appendChild(info);
+  }
+
+  for (const { user: u, section, tone } of entries) {
     const a = document.createElement("a");
     a.className = `pill ${tone}`;
     a.href = `https://www.instagram.com/${encodeURIComponent(u.username)}/`;
     a.target = "_blank";
     a.rel = "noopener noreferrer";
     a.title = u.full_name || `@${u.username}`;
-    a.textContent = `@${u.username}`;
+
+    const nameSpan = document.createElement("span");
+    nameSpan.textContent = u.full_name && q ? `@${u.username} (${u.full_name})` : `@${u.username}`;
+    a.appendChild(nameSpan);
+
+    if (section) {
+      const badge = document.createElement("span");
+      badge.className = "sec-tag";
+      badge.textContent = section;
+      a.appendChild(badge);
+    }
+
     frag.appendChild(a);
   }
   userList.appendChild(frag);
@@ -366,7 +407,29 @@ function renderAll() {
         galaxyPeople,
         galaxyTooltip,
         mode,
-        accentHex
+        accentHex,
+        {
+          snapshots: snaps.map((s) => ({
+            syncedAt: s.syncedAt,
+            notFollowingBackCount: (s.notFollowingBack || []).length,
+            youDontFollowBackCount: (s.youDontFollowBack || []).length,
+            mutualsCount: (s.mutuals || []).length,
+          })),
+          onSelectRelation: (rel) => {
+            const tabName =
+              rel === "not_following_back"
+                ? "notFollowingBack"
+                : rel === "you_dont_follow_back"
+                  ? "youDontFollowBack"
+                  : "mutuals";
+            activeTab = tabName;
+            tabButtons.forEach((b) =>
+              b.classList.toggle("active", b.dataset.tab === tabName)
+            );
+            renderList();
+            userList.scrollIntoView({ behavior: "smooth", block: "nearest" });
+          },
+        }
       );
     }
   } else {
@@ -473,6 +536,7 @@ syncBtn.addEventListener("click", () => {
   syncBtn.disabled = true;
   syncBtn.textContent = "Syncing...";
   showStatus("Starting Instagram sync...");
+  setSyncLoading(true, "Connecting to Instagram session...");
   chrome.runtime.sendMessage({ type: "START_SYNC" });
 });
 
@@ -523,10 +587,14 @@ switchFreeBtn.addEventListener("click", () => {
 chrome.runtime.onMessage.addListener((msg) => {
   if (msg?.type !== "SYNC_STATUS") return;
   showStatus(msg.text, Boolean(msg.error || msg.text?.startsWith("Error")));
+  if (msg.isSyncing) {
+    setSyncLoading(true, msg.text);
+  }
 
   if (msg.limitReached) {
     syncBtn.disabled = false;
     syncBtn.textContent = "Sync Instagram";
+    setSyncLoading(false);
     openUpgradeModal();
     return;
   }
@@ -534,12 +602,14 @@ chrome.runtime.onMessage.addListener((msg) => {
   if (msg.done && msg.state) {
     syncBtn.disabled = false;
     syncBtn.textContent = "Sync Instagram";
+    setSyncLoading(false);
     selectedSnapshotIndex = 0;
     appState = msg.state;
     renderAll();
   } else if (msg.error || msg.text?.startsWith("Error")) {
     syncBtn.disabled = false;
     syncBtn.textContent = "Sync Instagram";
+    setSyncLoading(false);
   }
 });
 
@@ -550,6 +620,7 @@ chrome.runtime.sendMessage({ type: "GET_SYNC_STATE" }, (res) => {
     syncBtn.disabled = true;
     syncBtn.textContent = "Syncing...";
     showStatus(res.text || "Sync in progress...");
+    setSyncLoading(true, res.text || "Sync in progress...");
   }
   renderAll();
 });
