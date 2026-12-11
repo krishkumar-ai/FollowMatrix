@@ -87,7 +87,7 @@ const FREE_FEATURES = [
 const PRO_FEATURES = [
   {
     icon: "🌌",
-    title: "3D Cosmic Orbit Dashboard",
+    title: "3D Dashboard",
     desc: "Live rotating 3D orbits, Follow Distribution & Trends.",
   },
   {
@@ -97,7 +97,7 @@ const PRO_FEATURES = [
   },
   {
     icon: "📄",
-    title: "Aesthetic PDF Reports",
+    title: "PDF Reports",
     desc: "One-click pastel Follow Matrix executive PDF exports.",
   },
   {
