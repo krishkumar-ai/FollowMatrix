@@ -68,3 +68,43 @@ html, body {
   opacity: 1;
   transform: translateY(0) perspective(1100px) rotateX(0deg) scale(1);
 }
+
+@keyframes fmBorderSpin {
+  0%   { transform: translate(-50%, -50%) rotate(0deg); }
+  100% { transform: translate(-50%, -50%) rotate(360deg); }
+}
+
+@keyframes fmCardSheen {
+  0%   { transform: translateX(-140%) skewX(-24deg); }
+  45%  { transform: translateX(240%) skewX(-24deg); }
+  100% { transform: translateX(240%) skewX(-24deg); }
+}
+
+.fm-holo-spin-free {
+  animation: fmBorderSpin 7s linear infinite;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    #10b981 65deg,
+    #06b6d4 130deg,
+    transparent 200deg,
+    #34d399 275deg,
+    transparent 360deg
+  );
+}
+
+.fm-holo-spin-pro {
+  animation: fmBorderSpin 5.5s linear infinite;
+  background: conic-gradient(
+    from 0deg,
+    #f59e0b 0deg,
+    #ec4899 95deg,
+    #a855f7 190deg,
+    #38bdf8 270deg,
+    #f59e0b 360deg
+  );
+}
+
+.fm-sheen-sweep {
+  animation: fmCardSheen 6.5s ease-in-out infinite;
+}

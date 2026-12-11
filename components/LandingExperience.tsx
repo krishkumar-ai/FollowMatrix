@@ -20,6 +20,101 @@ const STARS = Array.from({ length: 42 }, (_, i) => ({
   opacity: 0.18 + ((i * 17) % 50) / 100,
 }));
 
+const PRO_TIERS = [
+  {
+    id: "1w",
+    label: "1 Week",
+    price: "₹9",
+    perDay: "₹1.29 / day",
+    badge: "Quick Try",
+    accent: "from-sky-400 to-indigo-400",
+    ring: "border-sky-400/70 bg-sky-500/15 shadow-[0_0_32px_rgba(56,189,248,0.35)]",
+  },
+  {
+    id: "1m",
+    label: "1 Month",
+    price: "₹29",
+    perDay: "₹0.97 / day",
+    badge: "Most Popular",
+    accent: "from-amber-300 via-pink-400 to-fuchsia-400",
+    ring: "border-amber-400/80 bg-gradient-to-br from-amber-500/20 via-rose-500/15 to-purple-500/20 shadow-[0_0_40px_rgba(245,158,11,0.38)]",
+  },
+  {
+    id: "3m",
+    label: "3 Months",
+    price: "₹79",
+    perDay: "₹0.88 / day",
+    badge: "Save 10%",
+    accent: "from-fuchsia-400 to-purple-400",
+    ring: "border-fuchsia-400/75 bg-fuchsia-500/15 shadow-[0_0_34px_rgba(217,70,239,0.35)]",
+  },
+  {
+    id: "6m",
+    label: "6 Months",
+    price: "₹149",
+    perDay: "₹0.83 / day",
+    badge: "Best Value",
+    accent: "from-emerald-300 to-cyan-300",
+    ring: "border-emerald-400/80 bg-emerald-500/15 shadow-[0_0_38px_rgba(16,185,129,0.38)]",
+  },
+] as const;
+
+const FREE_FEATURES = [
+  {
+    icon: "⚡",
+    title: "Instant Follower Diff",
+    desc: "See who doesn't follow back, mutuals & fans in seconds.",
+  },
+  {
+    icon: "🔎",
+    title: "Unified Global Search",
+    desc: "Search any username across all sections with instant tags.",
+  },
+  {
+    icon: "📊",
+    title: "5 Free Scans / Month",
+    desc: "Clean visual follower vs following bar graph included.",
+  },
+  {
+    icon: "🛡️",
+    title: "100% Browser-Local Privacy",
+    desc: "Zero Instagram password — everything runs inside Chrome.",
+  },
+];
+
+const PRO_FEATURES = [
+  {
+    icon: "🌌",
+    title: "3D Cosmic Orbit Dashboard",
+    desc: "Live rotating 3D orbits, Follow Distribution & Trends.",
+  },
+  {
+    icon: "♾️",
+    title: "Unlimited Monthly Scans",
+    desc: "Zero limits — sync whenever you want at max speed.",
+  },
+  {
+    icon: "📄",
+    title: "Aesthetic PDF Reports",
+    desc: "One-click pastel Follow Matrix executive PDF exports.",
+  },
+  {
+    icon: "🕰️",
+    title: "History & Unfollower Diff",
+    desc: "Compare past snapshots and spot fresh unfollowers.",
+  },
+  {
+    icon: "👥",
+    title: "Multi-Account Profiles",
+    desc: "Switch between multiple Instagram accounts effortlessly.",
+  },
+  {
+    icon: "🎨",
+    title: "5 Luxury Themes",
+    desc: "Midnight Nebula, Cyber Rose, Obsidian Gold & more.",
+  },
+];
+
 function useScrollReveal() {
   const ref = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(false);
@@ -36,7 +131,7 @@ function useScrollReveal() {
           }
         }
       },
-      { threshold: 0.16 }
+      { threshold: 0.14 }
     );
     observer.observe(el);
     return () => observer.disconnect();
@@ -49,6 +144,9 @@ export default function LandingExperience() {
   const [splashStage, setSplashStage] = useState<"active" | "fading" | "done">("active");
   const [tilt, setTilt] = useState({ rx: 0, ry: 0 });
   const [extNotice, setExtNotice] = useState(false);
+  const [selectedTierId, setSelectedTierId] = useState<(typeof PRO_TIERS)[number]["id"]>("1m");
+
+  const activeTier = PRO_TIERS.find((t) => t.id === selectedTierId) || PRO_TIERS[1];
 
   const freeReveal = useScrollReveal();
   const proReveal = useScrollReveal();
@@ -188,12 +286,16 @@ export default function LandingExperience() {
           </div>
 
           <div className="flex items-center gap-2.5">
-            <Link
-              href="/dashboard"
-              className="px-3.5 py-2 rounded-xl border border-white/15 bg-white/[0.04] text-xs font-semibold text-indigo-100 hover:bg-white/10 transition"
+            <a
+              href={INSTAGRAM_OFFICIAL_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="FollowMatrix Official Instagram"
+              title="Follow us on Instagram"
+              className="w-9 h-9 rounded-xl border border-white/15 bg-white/[0.05] flex items-center justify-center text-white hover:border-pink-400/60 hover:bg-pink-500/20 transition"
             >
-              Dashboard
-            </Link>
+              <InstagramGlyph className="w-4 h-4" />
+            </a>
             <a
               href={CHROME_EXTENSION_URL}
               target="_blank"
@@ -217,13 +319,13 @@ export default function LandingExperience() {
       )}
 
       {/* HERO SECTION — Crazy Interactive 3D Dual-Icon Stage */}
-      <section className="relative z-10 max-w-6xl mx-auto px-5 sm:px-8 pt-14 pb-24 lg:pt-20 lg:pb-32">
+      <section className="relative z-10 max-w-6xl mx-auto px-5 sm:px-8 pt-14 pb-20 lg:pt-20 lg:pb-24">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
           {/* Left Hero Copy */}
           <div className="lg:col-span-6 text-center lg:text-left">
             <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-purple-400/30 bg-purple-500/10 text-[11px] font-semibold tracking-wide text-purple-200 mb-6 backdrop-blur-md">
               <span className="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_10px_#4ade80]" />
-              100% Browser-Local · Zero Password · Luxury 3D Analytics
+              100% Browser-Local · Zero Password · Luxury 3D Extension
             </div>
 
             <h1 className="text-4xl sm:text-5xl lg:text-6xl font-black tracking-tight leading-[1.06]">
@@ -237,7 +339,7 @@ export default function LandingExperience() {
 
             <p className="mt-5 text-sm sm:text-base text-indigo-100/70 max-w-xl mx-auto lg:mx-0 leading-relaxed">
               Instantly uncover who doesn&apos;t follow you back, who you don&apos;t follow back,
-              and track real-time reciprocity inside a sleek Chrome Extension &amp; Cosmic 3D Dashboard.
+              and track real-time reciprocity directly inside our sleek Chrome Extension.
             </p>
 
             <div className="mt-8 flex flex-wrap items-center justify-center lg:justify-start gap-3.5">
@@ -246,19 +348,18 @@ export default function LandingExperience() {
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={handleExtensionClick}
-                className="group relative inline-flex items-center gap-2.5 px-6 py-3.5 rounded-2xl bg-gradient-to-r from-[#833ab4] via-[#e1306c] to-[#fcb045] font-bold text-sm text-white shadow-[0_10px_40px_rgba(225,48,108,0.45)] hover:scale-[1.02] transition"
+                className="group relative inline-flex items-center gap-2.5 px-7 py-3.5 rounded-2xl bg-gradient-to-r from-[#833ab4] via-[#e1306c] to-[#fcb045] font-bold text-sm text-white shadow-[0_10px_40px_rgba(225,48,108,0.45)] hover:scale-[1.03] transition"
               >
                 <ChromeGlyph className="w-4 h-4" />
                 <span>Add Extension to Chrome — Free</span>
               </a>
 
-              <Link
-                href="/dashboard"
-                prefetch={true}
-                className="px-6 py-3.5 rounded-2xl border border-white/15 bg-white/[0.04] text-sm font-semibold text-white hover:bg-white/10 backdrop-blur-md transition"
+              <a
+                href="#pro"
+                className="px-6 py-3.5 rounded-2xl border border-amber-400/35 bg-amber-500/10 text-sm font-semibold text-amber-200 hover:bg-amber-500/20 backdrop-blur-md transition"
               >
-                Open Interactive Dashboard →
-              </Link>
+                Explore Pro Plans ✦
+              </a>
             </div>
           </div>
 
@@ -374,186 +475,237 @@ export default function LandingExperience() {
             </div>
           </div>
         </div>
-
-        {/* Scroll Indicator */}
-        <div className="mt-14 flex flex-col items-center justify-center text-xs text-indigo-300/60 gap-1.5">
-          <span className="uppercase tracking-[0.28em] text-[10px]">Scroll to Explore</span>
-          <a
-            href="#free"
-            className="w-7 h-11 rounded-full border border-white/20 flex items-start justify-center p-1.5 hover:border-purple-400/60 transition"
-            aria-label="Scroll to Free Version"
-          >
-            <span className="w-1.5 h-2.5 rounded-full bg-purple-400 animate-bounce" />
-          </a>
-        </div>
       </section>
 
-      {/* 1ST SCROLL — FREE VERSION */}
-      <section id="free" className="relative z-10 max-w-5xl mx-auto px-5 sm:px-8 py-20">
+      {/* 1ST SCROLL — CRAZY HOLOGRAPHIC FREE EDITION */}
+      <section id="free" className="relative z-10 max-w-5xl mx-auto px-5 sm:px-8 py-16">
         <div
           ref={freeReveal.ref}
           className={`fm-reveal ${freeReveal.visible ? "fm-visible" : ""}`}
         >
-          <div className="relative rounded-3xl border border-emerald-400/25 bg-gradient-to-br from-[#08131a]/90 via-[#070a18]/90 to-[#040610]/95 p-8 sm:p-12 shadow-[0_25px_80px_rgba(16,185,129,0.12)] backdrop-blur-xl overflow-hidden">
-            <div className="pointer-events-none absolute -top-20 -right-20 w-72 h-72 rounded-full bg-emerald-500/15 blur-[90px]" />
+          {/* Animated Spinning Holographic Border Shell */}
+          <div className="relative rounded-[32px] p-[2px] overflow-hidden shadow-[0_30px_100px_rgba(16,185,129,0.22)]">
+            <div className="pointer-events-none absolute top-1/2 left-1/2 w-[150%] aspect-square fm-holo-spin-free opacity-85" />
 
-            <div className="flex flex-wrap items-center justify-between gap-4 mb-8">
-              <div>
-                <div className="text-[11px] font-bold uppercase tracking-[0.25em] text-emerald-400">
-                  01 · Free Edition
+            <div className="relative rounded-[30px] bg-gradient-to-br from-[#06181c] via-[#070b18] to-[#04060f] p-7 sm:p-11 overflow-hidden">
+              {/* Diagonal Glass Sheen Sweep */}
+              <div className="pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-emerald-300/[0.07] to-transparent fm-sheen-sweep" />
+              <div className="pointer-events-none absolute -top-24 -right-24 w-80 h-80 rounded-full bg-emerald-500/20 blur-[100px]" />
+              <div className="pointer-events-none absolute -bottom-24 -left-24 w-72 h-72 rounded-full bg-cyan-500/15 blur-[90px]" />
+
+              <div className="relative z-10 flex flex-col md:flex-row md:items-end justify-between gap-6 pb-8 border-b border-emerald-400/15">
+                <div>
+                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/40 text-[11px] font-extrabold uppercase tracking-[0.22em] text-emerald-300 shadow-[0_0_20px_rgba(16,185,129,0.25)]">
+                    <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                    01 · Free Forever
+                  </div>
+                  <h2 className="text-3xl sm:text-5xl font-black mt-3 tracking-tight">
+                    <span className="bg-gradient-to-r from-white via-emerald-200 to-cyan-300 bg-clip-text text-transparent">
+                      Start Free.
+                    </span>{" "}
+                    Zero Friction.
+                  </h2>
+                  <p className="mt-2 text-xs sm:text-sm text-emerald-100/65 max-w-lg">
+                    Everything you need to audit your Instagram circle instantly — no login forms,
+                    no card, no nonsense.
+                  </p>
                 </div>
-                <h2 className="text-3xl sm:text-4xl font-black mt-1.5 tracking-tight">
-                  Start Free. Zero Friction.
-                </h2>
+
+                {/* Glowing Price Capsule */}
+                <div className="shrink-0 rounded-2xl border border-emerald-400/40 bg-emerald-500/10 px-6 py-4 text-left md:text-right backdrop-blur-md shadow-[0_0_35px_rgba(16,185,129,0.2)]">
+                  <div className="text-[10px] uppercase tracking-[0.22em] text-emerald-300 font-bold">
+                    Starter Tier
+                  </div>
+                  <div className="flex items-baseline md:justify-end gap-1 mt-0.5">
+                    <span className="text-4xl sm:text-5xl font-black bg-gradient-to-b from-white to-emerald-300 bg-clip-text text-transparent">
+                      ₹0
+                    </span>
+                    <span className="text-xs text-emerald-200/75 font-semibold">/ month</span>
+                  </div>
+                </div>
               </div>
-              <span className="px-4 py-1.5 rounded-full text-sm font-extrabold bg-emerald-500/15 text-emerald-300 border border-emerald-400/35">
-                ₹0 / month
-              </span>
-            </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm text-indigo-100/85">
-              {[
-                "Full follower & following comparison lists",
-                "Unified cross-section global search bar",
-                "5 instant scans every month",
-                "Clean visual follower vs following bar graph",
-                "1 Instagram account profile support",
-                "100% browser-local — password never leaves Chrome",
-              ].map((item) => (
-                <div
-                  key={item}
-                  className="flex items-center gap-3 rounded-2xl border border-white/[0.08] bg-white/[0.03] px-4 py-3.5"
+              {/* Vibrant Bento Feature Cards */}
+              <div className="relative z-10 grid grid-cols-1 sm:grid-cols-2 gap-4 mt-8">
+                {FREE_FEATURES.map((f) => (
+                  <div
+                    key={f.title}
+                    className="group rounded-2xl border border-emerald-400/20 bg-white/[0.03] hover:bg-emerald-500/[0.08] hover:border-emerald-400/50 p-5 transition duration-300 hover:-translate-y-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]"
+                  >
+                    <div className="flex items-start gap-4">
+                      <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-emerald-500/25 to-cyan-500/20 border border-emerald-400/35 flex items-center justify-center text-lg shrink-0 shadow-[0_0_20px_rgba(16,185,129,0.22)] group-hover:scale-110 transition">
+                        {f.icon}
+                      </div>
+                      <div>
+                        <div className="text-sm font-extrabold text-white">{f.title}</div>
+                        <div className="text-xs text-indigo-100/65 mt-1 leading-relaxed">
+                          {f.desc}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="relative z-10 mt-8 flex flex-wrap items-center justify-between gap-4">
+                <a
+                  href={CHROME_EXTENSION_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={handleExtensionClick}
+                  className="inline-flex items-center gap-2.5 px-7 py-3.5 rounded-2xl bg-gradient-to-r from-emerald-500 via-teal-400 to-cyan-400 text-[#031214] font-black text-sm shadow-[0_12px_40px_rgba(16,185,129,0.4)] hover:scale-[1.03] transition"
                 >
-                  <span className="w-6 h-6 rounded-full bg-emerald-500/20 text-emerald-300 flex items-center justify-center text-xs font-bold shrink-0">
-                    ✓
-                  </span>
-                  <span>{item}</span>
-                </div>
-              ))}
-            </div>
-
-            <div className="mt-8 flex flex-wrap items-center gap-3">
-              <a
-                href={CHROME_EXTENSION_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={handleExtensionClick}
-                className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-emerald-500/20 border border-emerald-400/45 text-emerald-200 font-bold text-sm hover:bg-emerald-500/30 transition"
-              >
-                <ChromeGlyph className="w-4 h-4" />
-                <span>Add Free Extension</span>
-              </a>
-              <Link
-                href="/dashboard"
-                className="px-5 py-3 rounded-2xl border border-white/15 text-sm font-semibold text-indigo-100 hover:bg-white/10 transition"
-              >
-                Try Web Preview →
-              </Link>
+                  <ChromeGlyph className="w-4 h-4" />
+                  <span>Add Free Extension to Chrome</span>
+                </a>
+                <span className="text-xs text-emerald-200/70 font-medium">
+                  ✦ 1 Instagram Profile · Ready in 10 Seconds
+                </span>
+              </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* 2ND SCROLL — PRO VERSION */}
-      <section id="pro" className="relative z-10 max-w-5xl mx-auto px-5 sm:px-8 py-20">
+      {/* 2ND SCROLL — CRAZY LUXURY INTERACTIVE PRO EDITION */}
+      <section id="pro" className="relative z-10 max-w-5xl mx-auto px-5 sm:px-8 py-16">
         <div
           ref={proReveal.ref}
           className={`fm-reveal ${proReveal.visible ? "fm-visible" : ""}`}
         >
-          <div className="relative rounded-3xl border border-amber-400/40 bg-gradient-to-br from-[#190d24]/95 via-[#0b0a1c]/95 to-[#180d14]/95 p-8 sm:p-12 shadow-[0_25px_90px_rgba(236,72,153,0.18)] backdrop-blur-xl overflow-hidden">
-            <div className="pointer-events-none absolute -top-24 -left-16 w-80 h-80 rounded-full bg-amber-500/15 blur-[100px]" />
-            <div className="pointer-events-none absolute -bottom-24 -right-16 w-80 h-80 rounded-full bg-fuchsia-600/20 blur-[100px]" />
+          {/* Animated Spinning Prismatic Gold-Magenta-Violet Border Shell */}
+          <div className="relative rounded-[34px] p-[2.5px] overflow-hidden shadow-[0_35px_120px_rgba(236,72,153,0.28)]">
+            <div className="pointer-events-none absolute top-1/2 left-1/2 w-[155%] aspect-square fm-holo-spin-pro opacity-95" />
 
-            <div className="flex flex-wrap items-center justify-between gap-4 mb-8 relative z-10">
-              <div>
-                <div className="text-[11px] font-bold uppercase tracking-[0.25em] text-amber-300">
-                  02 · Pro Edition
+            <div className="relative rounded-[32px] bg-gradient-to-br from-[#170922] via-[#090818] to-[#1a0b15] p-7 sm:p-11 overflow-hidden">
+              {/* Volumetric Aura Orbs + Specular Sweep */}
+              <div className="pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-amber-300/[0.08] to-transparent fm-sheen-sweep" />
+              <div className="pointer-events-none absolute -top-28 -left-20 w-96 h-96 rounded-full bg-amber-500/20 blur-[110px]" />
+              <div className="pointer-events-none absolute -bottom-28 -right-20 w-96 h-96 rounded-full bg-fuchsia-600/25 blur-[110px]" />
+
+              {/* Header */}
+              <div className="relative z-10 flex flex-col md:flex-row md:items-end justify-between gap-6 pb-8 border-b border-white/10">
+                <div>
+                  <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-gradient-to-r from-amber-500/25 via-rose-500/25 to-purple-500/25 border border-amber-300/50 text-[11px] font-extrabold uppercase tracking-[0.22em] text-amber-200 shadow-[0_0_25px_rgba(245,158,11,0.3)]">
+                    ★ 02 · Pro Unlimited
+                  </div>
+                  <h2 className="text-3xl sm:text-5xl font-black mt-3 tracking-tight">
+                    Unleash Full{" "}
+                    <span className="bg-gradient-to-r from-amber-300 via-pink-400 to-purple-400 bg-clip-text text-transparent fm-animate-shimmer">
+                      3D Cosmic Power.
+                    </span>
+                  </h2>
+                  <p className="mt-2 text-xs sm:text-sm text-indigo-100/70 max-w-lg">
+                    Tap any pass below — activate inside the FollowMatrix Chrome Extension with
+                    your Pro License Key.
+                  </p>
                 </div>
-                <h2 className="text-3xl sm:text-4xl font-black mt-1.5 tracking-tight">
-                  Unleash Full 3D Cosmic Power.
-                </h2>
-              </div>
-              <span className="px-4 py-1.5 rounded-full text-sm font-extrabold bg-gradient-to-r from-amber-500/25 to-rose-500/25 text-amber-200 border border-amber-400/45">
-                Starts at ₹9
-              </span>
-            </div>
 
-            {/* Pricing Tiers */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-8 relative z-10">
-              {[
-                { label: "1 Week", price: "₹9", tag: "" },
-                { label: "1 Month", price: "₹29", tag: "Popular", highlight: true },
-                { label: "3 Months", price: "₹79", tag: "" },
-                { label: "6 Months", price: "₹149", tag: "Best Value", emerald: true },
-              ].map((tier) => (
-                <div
-                  key={tier.label}
-                  className={`rounded-2xl p-4 border backdrop-blur-md transition hover:-translate-y-1 ${
-                    tier.highlight
-                      ? "border-amber-400/55 bg-amber-500/15 shadow-[0_0_25px_rgba(245,158,11,0.2)]"
-                      : tier.emerald
-                        ? "border-emerald-400/45 bg-emerald-500/10"
-                        : "border-white/15 bg-black/35"
-                  }`}
-                >
-                  <div className="text-xs text-indigo-200/80 font-semibold">{tier.label}</div>
-                  <div className="text-2xl font-black text-white mt-1">{tier.price}</div>
-                  {tier.tag && (
-                    <div
-                      className={`mt-1.5 text-[10px] font-bold uppercase tracking-wider ${
-                        tier.emerald ? "text-emerald-300" : "text-amber-300"
+                {/* Live Selected Tier Readout */}
+                <div className="shrink-0 rounded-2xl border border-amber-400/50 bg-gradient-to-br from-amber-500/15 via-rose-500/10 to-purple-600/15 px-6 py-4 text-left md:text-right backdrop-blur-md shadow-[0_0_40px_rgba(245,158,11,0.28)]">
+                  <div className="text-[10px] uppercase tracking-[0.22em] text-amber-300 font-bold">
+                    {activeTier.label} · {activeTier.badge}
+                  </div>
+                  <div className="flex items-baseline md:justify-end gap-2 mt-0.5">
+                    <span className="text-4xl sm:text-5xl font-black bg-gradient-to-r from-amber-200 via-white to-pink-200 bg-clip-text text-transparent">
+                      {activeTier.price}
+                    </span>
+                    <span className="text-xs text-amber-200/80 font-semibold">
+                      ({activeTier.perDay})
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Interactive 3D Clickable Pricing Tier Cards */}
+              <div className="relative z-10 grid grid-cols-2 sm:grid-cols-4 gap-3.5 mt-8">
+                {PRO_TIERS.map((tier) => {
+                  const isActive = tier.id === selectedTierId;
+                  return (
+                    <button
+                      key={tier.id}
+                      type="button"
+                      onClick={() => setSelectedTierId(tier.id)}
+                      className={`group relative text-left rounded-2xl p-4 sm:p-5 border transition-all duration-300 cursor-pointer ${
+                        isActive
+                          ? `${tier.ring} -translate-y-1.5 scale-[1.03]`
+                          : "border-white/15 bg-black/40 hover:border-white/35 hover:-translate-y-1"
                       }`}
                     >
-                      ✦ {tier.tag}
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-xs font-bold text-indigo-100/85">{tier.label}</span>
+                        {isActive && (
+                          <span className="w-2.5 h-2.5 rounded-full bg-amber-300 shadow-[0_0_12px_#fcd34d]" />
+                        )}
+                      </div>
+
+                      <div
+                        className={`text-3xl font-black mt-2 bg-gradient-to-r ${tier.accent} bg-clip-text text-transparent`}
+                      >
+                        {tier.price}
+                      </div>
+
+                      <div className="text-[11px] text-indigo-200/65 mt-1 font-medium">
+                        {tier.perDay}
+                      </div>
+
+                      <div
+                        className={`inline-block mt-2.5 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider border ${
+                          isActive
+                            ? "border-white/30 bg-white/15 text-white"
+                            : "border-white/10 bg-white/[0.04] text-indigo-200/70"
+                        }`}
+                      >
+                        ✦ {tier.badge}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Luminous Pro Feature Grid */}
+              <div className="relative z-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 mt-8">
+                {PRO_FEATURES.map((feat) => (
+                  <div
+                    key={feat.title}
+                    className="group rounded-2xl border border-white/10 bg-white/[0.04] hover:bg-gradient-to-br hover:from-purple-500/15 hover:to-pink-500/10 hover:border-pink-400/45 p-4 transition duration-300 hover:-translate-y-1"
+                  >
+                    <div className="flex items-center gap-3">
+                      <span className="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-500/25 via-rose-500/20 to-purple-500/25 border border-amber-300/30 flex items-center justify-center text-base shrink-0 group-hover:scale-110 transition">
+                        {feat.icon}
+                      </span>
+                      <div className="text-sm font-extrabold text-white">{feat.title}</div>
                     </div>
-                  )}
-                </div>
-              ))}
-            </div>
+                    <p className="text-xs text-indigo-100/65 mt-2.5 leading-relaxed">
+                      {feat.desc}
+                    </p>
+                  </div>
+                ))}
+              </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 text-sm text-indigo-100/90 relative z-10">
-              {[
-                "Unlimited monthly Instagram scans",
-                "Animated 3D Cosmic Orbit, Distribution & Trends",
-                "Previous scan history & new unfollowers diff",
-                "Pastel Follow Matrix PDF analytics reports",
-                "Multiple Instagram account profiles",
-                "5 luxury dashboard themes + priority updates",
-              ].map((feat) => (
-                <div
-                  key={feat}
-                  className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-3"
+              {/* Pro CTA Row */}
+              <div className="relative z-10 mt-9 flex flex-wrap items-center justify-between gap-4">
+                <a
+                  href={CHROME_EXTENSION_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={handleExtensionClick}
+                  className="inline-flex items-center gap-2.5 px-8 py-4 rounded-2xl bg-gradient-to-r from-amber-400 via-rose-500 to-purple-600 text-sm font-black text-white shadow-[0_14px_45px_rgba(244,63,94,0.48)] hover:scale-[1.03] hover:brightness-110 transition"
                 >
-                  <span className="text-amber-300 font-bold">✦</span>
-                  <span>{feat}</span>
-                </div>
-              ))}
-            </div>
-
-            <div className="mt-8 flex flex-wrap items-center gap-3.5 relative z-10">
-              <Link
-                href="/dashboard"
-                className="px-7 py-3.5 rounded-2xl bg-gradient-to-r from-amber-500 via-rose-500 to-purple-600 text-sm font-extrabold text-white shadow-[0_12px_36px_rgba(244,63,94,0.4)] hover:brightness-110 transition"
-              >
-                Preview Pro Dashboard →
-              </Link>
-              <a
-                href={CHROME_EXTENSION_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={handleExtensionClick}
-                className="inline-flex items-center gap-2 px-6 py-3.5 rounded-2xl border border-white/15 bg-white/[0.05] text-sm font-semibold text-white hover:bg-white/10 transition"
-              >
-                <ChromeGlyph className="w-4 h-4" />
-                <span>Get Chrome Extension</span>
-              </a>
+                  <ChromeGlyph className="w-4 h-4" />
+                  <span>Get Extension &amp; Unlock {activeTier.label} ({activeTier.price})</span>
+                </a>
+                <span className="text-xs text-amber-200/75 font-medium">
+                  ✦ Instant License Activation Inside Extension
+                </span>
+              </div>
             </div>
           </div>
         </div>
       </section>
 
       {/* 3RD SCROLL — MADE BY KRISH KUMAR & BHUMIKA RAJPUT */}
-      <section id="creators" className="relative z-10 max-w-5xl mx-auto px-5 sm:px-8 py-20">
+      <section id="creators" className="relative z-10 max-w-5xl mx-auto px-5 sm:px-8 py-16">
         <div
           ref={creatorsReveal.ref}
           className={`fm-reveal ${creatorsReveal.visible ? "fm-visible" : ""}`}
