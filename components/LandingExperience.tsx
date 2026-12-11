@@ -12,6 +12,8 @@ const INSTAGRAM_OFFICIAL_URL =
 
 const KRISH_GITHUB_URL = "https://github.com/krishkumar-ai";
 const BHUMIKA_GITHUB_URL = "https://github.com/rajputbhumika";
+const KRISH_LINKEDIN_URL = "https://www.linkedin.com/in/krish-kumar-77693a407";
+const BHUMIKA_LINKEDIN_URL = "https://www.linkedin.com/in/bhumika-rajput-0b3b23409";
 
 const STARS = Array.from({ length: 42 }, (_, i) => ({
   left: `${((i * 41 + 9) % 96) + 2}%`,
@@ -735,16 +737,28 @@ export default function LandingExperience() {
                   <div className="text-base font-extrabold text-white">Krish Kumar</div>
                   <div className="text-xs text-indigo-200/65 mt-0.5">Co-Creator &amp; Developer</div>
                 </div>
-                <a
-                  href={KRISH_GITHUB_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label="Krish Kumar GitHub"
-                  title="Krish Kumar on GitHub"
-                  className="w-11 h-11 rounded-xl border border-white/15 bg-white/[0.06] flex items-center justify-center text-white hover:bg-purple-500/25 hover:border-purple-400/60 hover:scale-105 transition"
-                >
-                  <GitHubGlyph className="w-5 h-5" />
-                </a>
+                <div className="flex items-center gap-2.5">
+                  <a
+                    href={KRISH_GITHUB_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label="Krish Kumar GitHub"
+                    title="Krish Kumar on GitHub"
+                    className="w-11 h-11 rounded-xl border border-white/15 bg-white/[0.06] flex items-center justify-center text-white hover:bg-purple-500/25 hover:border-purple-400/60 hover:scale-105 transition"
+                  >
+                    <GitHubGlyph className="w-5 h-5" />
+                  </a>
+                  <a
+                    href={KRISH_LINKEDIN_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label="Krish Kumar LinkedIn"
+                    title="Krish Kumar on LinkedIn"
+                    className="w-11 h-11 rounded-xl border border-white/15 bg-white/[0.06] flex items-center justify-center text-white hover:bg-sky-500/25 hover:border-sky-400/60 hover:scale-105 transition"
+                  >
+                    <LinkedInGlyph className="w-5 h-5" />
+                  </a>
+                </div>
               </div>
 
               {/* Bhumika Rajput */}
@@ -753,16 +767,28 @@ export default function LandingExperience() {
                   <div className="text-base font-extrabold text-white">Bhumika Rajput</div>
                   <div className="text-xs text-indigo-200/65 mt-0.5">Co-Creator &amp; Developer</div>
                 </div>
-                <a
-                  href={BHUMIKA_GITHUB_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label="Bhumika Rajput GitHub"
-                  title="Bhumika Rajput on GitHub"
-                  className="w-11 h-11 rounded-xl border border-white/15 bg-white/[0.06] flex items-center justify-center text-white hover:bg-pink-500/25 hover:border-pink-400/60 hover:scale-105 transition"
-                >
-                  <GitHubGlyph className="w-5 h-5" />
-                </a>
+                <div className="flex items-center gap-2.5">
+                  <a
+                    href={BHUMIKA_GITHUB_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label="Bhumika Rajput GitHub"
+                    title="Bhumika Rajput on GitHub"
+                    className="w-11 h-11 rounded-xl border border-white/15 bg-white/[0.06] flex items-center justify-center text-white hover:bg-pink-500/25 hover:border-pink-400/60 hover:scale-105 transition"
+                  >
+                    <GitHubGlyph className="w-5 h-5" />
+                  </a>
+                  <a
+                    href={BHUMIKA_LINKEDIN_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label="Bhumika Rajput LinkedIn"
+                    title="Bhumika Rajput on LinkedIn"
+                    className="w-11 h-11 rounded-xl border border-white/15 bg-white/[0.06] flex items-center justify-center text-white hover:bg-sky-500/25 hover:border-sky-400/60 hover:scale-105 transition"
+                  >
+                    <LinkedInGlyph className="w-5 h-5" />
+                  </a>
+                </div>
               </div>
             </div>
           </div>
@@ -834,6 +860,14 @@ function ChromeGlyph({ className }: { className?: string }) {
       <circle cx="12" cy="12" r="9.5" />
       <circle cx="12" cy="12" r="3.6" />
       <path d="M12 8.4h8.2M8.9 13.8L4.8 6.7M15.1 13.8l-4.1 7.1" />
+    </svg>
+  );
+}
+
+function LinkedInGlyph({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" className={className}>
+      <path d="M19 3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14m-.5 15.5v-5.3a3.26 3.26 0 0 0-3.26-3.26c-.85 0-1.84.52-2.28 1.3v-1.11h-2.79v8.37h2.79v-4.93c0-.77.62-1.4 1.39-1.4a1.4 1.4 0 0 1 1.4 1.4v4.93h2.75M6.88 8.56a1.68 1.68 0 0 0 1.68-1.68c0-.93-.75-1.69-1.68-1.69a1.69 1.69 0 0 0-1.69 1.69c0 .93.76 1.68 1.69 1.68m1.39 9.94v-8.37H5.5v8.37h2.77z" />
     </svg>
   );
 }
