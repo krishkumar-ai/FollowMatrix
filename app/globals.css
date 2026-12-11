@@ -4,7 +4,8 @@
 
 html, body {
   height: 100%;
-  background: #000;
+  background: #03040c;
+  overflow-x: hidden;
 }
 
 ::-webkit-scrollbar {
@@ -13,4 +14,57 @@ html, body {
 ::-webkit-scrollbar-thumb {
   background: linear-gradient(135deg, #833ab4, #fd1d1d, #fcb045);
   border-radius: 999px;
+}
+
+@keyframes fmSplashRing1 {
+  0%   { transform: rotateX(68deg) rotateY(-24deg) rotateZ(0deg); }
+  100% { transform: rotateX(68deg) rotateY(-24deg) rotateZ(360deg); }
+}
+
+@keyframes fmSplashRing2 {
+  0%   { transform: rotateX(62deg) rotateY(32deg) rotateZ(360deg); }
+  100% { transform: rotateX(62deg) rotateY(32deg) rotateZ(0deg); }
+}
+
+@keyframes fmSplashRing3 {
+  0%   { transform: rotateX(76deg) rotateY(8deg) rotateZ(0deg); }
+  100% { transform: rotateX(76deg) rotateY(8deg) rotateZ(360deg); }
+}
+
+@keyframes fmFloatSlow {
+  0%, 100% { transform: translateY(0px) rotate(-8deg); }
+  50%      { transform: translateY(-12px) rotate(-4deg); }
+}
+
+@keyframes fmFloatReverse {
+  0%, 100% { transform: translateY(0px) rotate(7deg); }
+  50%      { transform: translateY(10px) rotate(3deg); }
+}
+
+@keyframes fmShimmer {
+  0%   { background-position: 0% 50%; }
+  50%  { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+@keyframes fmPulseBeam {
+  0%, 100% { opacity: 0.45; transform: scaleX(0.95); }
+  50%      { opacity: 1; transform: scaleX(1.04); }
+}
+
+.fm-animate-shimmer {
+  background-size: 220% 220%;
+  animation: fmShimmer 5s ease infinite;
+}
+
+.fm-reveal {
+  opacity: 0;
+  transform: translateY(56px) perspective(1100px) rotateX(9deg) scale(0.96);
+  transition: opacity 0.85s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.95s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.fm-reveal.fm-visible {
+  opacity: 1;
+  transform: translateY(0) perspective(1100px) rotateX(0deg) scale(1);
 }
