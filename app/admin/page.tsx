@@ -2,6 +2,7 @@
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { computeAdvancedMetrics, IgUser } from "@/lib/followStats";
 
 type Summary = {
   totalUsers: number;
@@ -27,6 +28,7 @@ type AppUserRow = {
   last_followers_count: number;
   last_following_count: number;
   source: string;
+  is_demo?: boolean;
   first_seen_at: string;
   last_seen_at: string;
 };
@@ -62,17 +64,22 @@ type SnapshotMetaRow = {
   followers_count: number;
   following_count: number;
   mutuals_count: number;
+  not_following_back_count?: number;
   you_dont_follow_back_count: number;
+  not_following_back?: IgUser[];
+  you_dont_follow_back?: IgUser[];
+  mutuals?: IgUser[];
   source: string;
+  is_demo?: boolean;
 };
 
 type OverviewData = {
+  storageMode?: string;
   summary: Summary;
   users: AppUserRow[];
   logs: ActivityLogRow[];
   licenses: LicenseRow[];
   snapshots: SnapshotMetaRow[];
-  schemaWarnings?: string[];
 };
 
 export default function AdminConsolePage() {
@@ -84,9 +91,16 @@ export default function AdminConsolePage() {
 
   const [data, setData] = useState<OverviewData | null>(null);
   const [loadingData, setLoadingData] = useState(false);
+  const [autoRefresh, setAutoRefresh] = useState(true);
   const [tab, setTab] = useState<"users" | "logs" | "snapshots" | "licenses">("users");
   const [search, setSearch] = useState("");
   const [eventFilter, setEventFilter] = useState("");
+
+  // A-to-Z User Inspector state
+  const [inspectUserId, setInspectUserId] = useState<string | null>(null);
+  const [inspectSnapIdx, setInspectSnapIdx] = useState(0);
+  const [inspectListTab, setInspectListTab] = useState<"nfb" | "ydfb" | "mutuals">("nfb");
+  const [inspectSearch, setInspectSearch] = useState("");
 
   // New license form
   const [newKeyCode, setNewKeyCode] = useState("");
@@ -127,6 +141,14 @@ export default function AdminConsolePage() {
       })
       .catch(() => setAuthChecked(true));
   }, [loadOverview]);
+
+  useEffect(() => {
+    if (!authenticated || !autoRefresh) return;
+    const id = setInterval(() => {
+      loadOverview();
+    }, 6000);
+    return () => clearInterval(id);
+  }, [authenticated, autoRefresh, loadOverview]);
 
   async function handleLogin(e: FormEvent) {
     e.preventDefault();
@@ -208,6 +230,15 @@ export default function AdminConsolePage() {
     URL.revokeObjectURL(url);
   }
 
+  async function clearDemoData() {
+    await fetch("/api/admin/licenses", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "clear_demo" }),
+    });
+    loadOverview();
+  }
+
   const filteredUsers = useMemo(() => {
     const list = data?.users || [];
     const q = search.trim().toLowerCase();
@@ -219,6 +250,76 @@ export default function AdminConsolePage() {
         (u.pro_key_used || "").toLowerCase().includes(q)
     );
   }, [data, search]);
+
+  const filteredSnapshots = useMemo(() => {
+    const list = data?.snapshots || [];
+    const q = search.trim().toLowerCase();
+    if (!q) return list;
+    return list.filter(
+      (sn) =>
+        (sn.account_username || "").toLowerCase().includes(q) ||
+        sn.user_id.toLowerCase().includes(q) ||
+        (sn.not_following_back || []).some((u) => u.username.toLowerCase().includes(q)) ||
+        (sn.you_dont_follow_back || []).some((u) => u.username.toLowerCase().includes(q)) ||
+        (sn.mutuals || []).some((u) => u.username.toLowerCase().includes(q))
+    );
+  }, [data, search]);
+
+  const hasRealExtensionSync = useMemo(
+    () => (data?.snapshots || []).some((sn) => !sn.is_demo && sn.source === "extension"),
+    [data]
+  );
+
+  const hasDemoRows = useMemo(
+    () =>
+      (data?.users || []).some((u) => u.is_demo || u.ig_username === "krish_personal") ||
+      (data?.snapshots || []).some((sn) => sn.is_demo || sn.account_username === "krish_personal"),
+    [data]
+  );
+
+  const inspectedUser = useMemo(
+    () => (data?.users || []).find((u) => u.id === inspectUserId) || null,
+    [data, inspectUserId]
+  );
+
+  const inspectedSnapshots = useMemo(
+    () => (data?.snapshots || []).filter((sn) => sn.user_id === inspectUserId),
+    [data, inspectUserId]
+  );
+
+  const inspectedLogs = useMemo(
+    () => (data?.logs || []).filter((l) => l.user_id === inspectUserId),
+    [data, inspectUserId]
+  );
+
+  const activeInspectSnap =
+    inspectedSnapshots[inspectSnapIdx] || inspectedSnapshots[0] || null;
+
+  const inspectMetrics = useMemo(() => {
+    if (!activeInspectSnap) return null;
+    return computeAdvancedMetrics(
+      activeInspectSnap.followers_count,
+      activeInspectSnap.following_count,
+      activeInspectSnap.mutuals_count
+    );
+  }, [activeInspectSnap]);
+
+  const activeInspectList = useMemo(() => {
+    if (!activeInspectSnap) return [];
+    const raw =
+      inspectListTab === "nfb"
+        ? activeInspectSnap.not_following_back || []
+        : inspectListTab === "ydfb"
+          ? activeInspectSnap.you_dont_follow_back || []
+          : activeInspectSnap.mutuals || [];
+    const q = inspectSearch.trim().toLowerCase();
+    if (!q) return raw;
+    return raw.filter(
+      (u) =>
+        u.username.toLowerCase().includes(q) ||
+        (u.full_name || "").toLowerCase().includes(q)
+    );
+  }, [activeInspectSnap, inspectListTab, inspectSearch]);
 
   if (!authChecked) {
     return (
@@ -236,15 +337,15 @@ export default function AdminConsolePage() {
           className="w-full max-w-md rounded-2xl border border-purple-500/35 bg-[#090c1f] p-6 shadow-[0_0_50px_rgba(139,92,246,0.2)]"
         >
           <div className="text-xs font-bold uppercase tracking-wider text-purple-300 mb-1">
-            FollowMatrix Owner Access
+            FollowMatrix Local Owner Access
           </div>
-          <h1 className="text-2xl font-extrabold">Admin Audit Console</h1>
+          <h1 className="text-2xl font-extrabold">A-to-Z Admin Console</h1>
           <p className="text-xs text-gray-400 mt-1 mb-5">
-            Enter your server <code className="text-purple-300">ADMIN_SECRET</code> passphrase to inspect all users, sync history, PDF downloads, and license keys.
+            Enter your <code className="text-purple-300">ADMIN_SECRET</code> passphrase to view complete users, snapshots, usernames, PDF downloads, and license keys locally without Vercel.
           </p>
           {!configured && (
             <div className="mb-4 p-3 rounded-lg bg-amber-500/15 border border-amber-500/40 text-xs text-amber-200">
-              <code>ADMIN_SECRET</code> is not set in environment variables yet.
+              <code>ADMIN_SECRET</code> is not set in <code>.env.local</code> yet.
             </div>
           )}
           <input
@@ -278,20 +379,35 @@ export default function AdminConsolePage() {
       <div className="max-w-7xl mx-auto">
         <header className="flex flex-wrap items-center justify-between gap-3 mb-6">
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               <h1 className="text-2xl font-extrabold bg-gradient-to-r from-purple-400 via-pink-400 to-amber-300 bg-clip-text text-transparent">
                 FOLLOWMATRIX ADMIN
               </h1>
               <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/15 border border-emerald-500/40 text-emerald-300">
-                OWNER ACCESS
+                OWNER A-Z ACCESS
               </span>
+              {data?.storageMode && (
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-purple-500/15 border border-purple-400/35 text-purple-200">
+                  {data.storageMode}
+                </span>
+              )}
             </div>
             <p className="text-xs text-gray-400 mt-0.5">
-              Real-time audit trail: kisne, kab, kya, aur kitna use kiya
+              Complete local audit trail (bina Vercel ke) — kisne, kab, kya, aur kitna use kiya
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              onClick={() => setAutoRefresh((v) => !v)}
+              className={`px-3 py-1.5 rounded-lg border text-xs ${
+                autoRefresh
+                  ? "border-emerald-400/40 bg-emerald-500/15 text-emerald-300"
+                  : "border-white/15 text-gray-400"
+              }`}
+            >
+              {autoRefresh ? "Live Auto-Sync: ON" : "Auto-Sync: OFF"}
+            </button>
             <button
               onClick={loadOverview}
               className="px-3 py-1.5 rounded-lg border border-white/15 text-xs hover:bg-white/10"
@@ -304,6 +420,14 @@ export default function AdminConsolePage() {
             >
               Export JSON
             </button>
+            {hasDemoRows && (
+              <button
+                onClick={clearDemoData}
+                className="px-3 py-1.5 rounded-lg border border-amber-400/40 bg-amber-500/15 text-amber-200 text-xs font-semibold hover:bg-amber-500/25"
+              >
+                Clear Demo Data
+              </button>
+            )}
             <Link
               href="/dashboard"
               className="px-3 py-1.5 rounded-lg border border-white/15 text-xs hover:bg-white/10"
@@ -319,9 +443,13 @@ export default function AdminConsolePage() {
           </div>
         </header>
 
-        {data?.schemaWarnings && data.schemaWarnings.length > 0 && (
-          <div className="mb-5 p-4 rounded-xl border border-amber-500/40 bg-amber-500/10 text-xs text-amber-200">
-            <b>Supabase Schema Notice:</b> Run the updated <code>schema.sql</code> in Supabase SQL Editor to enable full tracking ({data.schemaWarnings.join(" | ")}).
+        {/* Real Extension Sync Notice if only demo data exists */}
+        {data && !hasRealExtensionSync && (
+          <div className="mb-5 rounded-2xl border border-amber-500/35 bg-amber-500/10 p-4 text-xs text-amber-100">
+            <b>Abhi sirf Demo Preview data (`krish_personal`) loaded hai — aapka asli Instagram data abhi backend tak nahi aaya hai.</b>
+            <div className="mt-1 text-amber-200/85">
+              Apna asli Instagram data dekhne ke liye: <b>chrome://extensions</b> me jaakar <b>FOLLOWMATRIX</b> extension par <b>Reload (↻)</b> dabayein aur extension popup ek baar kholein (ya <b>Sync Instagram</b> click karein) — saara real data automatically yahan aa jayega.
+            </div>
           </div>
         )}
 
@@ -373,9 +501,11 @@ export default function AdminConsolePage() {
               >
                 <option value="">All events</option>
                 <option value="sync_completed">sync_completed</option>
+                <option value="backfill_snapshot">backfill_snapshot</option>
                 <option value="demo_scan">demo_scan</option>
                 <option value="pdf_downloaded">pdf_downloaded</option>
                 <option value="pro_activated">pro_activated</option>
+                <option value="plan_switched">plan_switched</option>
                 <option value="token_generated">token_generated</option>
                 <option value="session_restored">session_restored</option>
                 <option value="sync_failed">sync_failed</option>
@@ -404,15 +534,22 @@ export default function AdminConsolePage() {
                   <th className="p-3">Source</th>
                   <th className="p-3">Key Used</th>
                   <th className="p-3">Last Seen</th>
-                  <th className="p-3">Action</th>
+                  <th className="p-3">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/5">
                 {filteredUsers.map((u) => (
                   <tr key={u.id} className="hover:bg-white/[0.02]">
                     <td className="p-3">
-                      <div className="font-semibold text-white">
-                        {u.ig_username ? `@${u.ig_username}` : "Web Visitor"}
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-semibold text-white">
+                          {u.ig_username ? `@${u.ig_username}` : "Web Visitor"}
+                        </span>
+                        {(u.is_demo || u.ig_username === "krish_personal") && (
+                          <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[9px] font-bold">
+                            DEMO
+                          </span>
+                        )}
                       </div>
                       <div className="text-[10px] text-gray-500 font-mono">{u.id}</div>
                     </td>
@@ -442,21 +579,33 @@ export default function AdminConsolePage() {
                       {new Date(u.last_seen_at).toLocaleString()}
                     </td>
                     <td className="p-3">
-                      <button
-                        onClick={() =>
-                          toggleUserPlan(u.id, u.plan === "pro" ? "free" : "pro")
-                        }
-                        className="px-2.5 py-1 rounded-md border border-white/15 hover:bg-white/10 text-[11px]"
-                      >
-                        Set {u.plan === "pro" ? "Free" : "Pro"}
-                      </button>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          onClick={() => {
+                            setInspectUserId(u.id);
+                            setInspectSnapIdx(0);
+                            setInspectSearch("");
+                          }}
+                          className="px-2.5 py-1 rounded-md bg-purple-600/25 border border-purple-400/40 text-purple-200 hover:bg-purple-600/40 text-[11px] font-semibold"
+                        >
+                          Inspect A-Z
+                        </button>
+                        <button
+                          onClick={() =>
+                            toggleUserPlan(u.id, u.plan === "pro" ? "free" : "pro")
+                          }
+                          className="px-2.5 py-1 rounded-md border border-white/15 hover:bg-white/10 text-[11px]"
+                        >
+                          Set {u.plan === "pro" ? "Free" : "Pro"}
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
                 {filteredUsers.length === 0 && (
                   <tr>
                     <td colSpan={9} className="p-6 text-center text-gray-500">
-                      No users recorded yet.
+                      No users recorded yet. Run a scan in the Chrome extension or Web Dashboard while local server is running.
                     </td>
                   </tr>
                 )}
@@ -527,35 +676,63 @@ export default function AdminConsolePage() {
                 <tr>
                   <th className="p-3">Synced At</th>
                   <th className="p-3">Account</th>
-                  <th className="p-3">User ID</th>
                   <th className="p-3">Followers</th>
                   <th className="p-3">Following</th>
+                  <th className="p-3">Don&apos;t Follow Back</th>
+                  <th className="p-3">You Don&apos;t Follow</th>
                   <th className="p-3">Mutuals</th>
                   <th className="p-3">Source</th>
+                  <th className="p-3">Inspect</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/5">
-                {(data?.snapshots || []).map((sn) => (
+                {filteredSnapshots.map((sn) => (
                   <tr key={sn.id} className="hover:bg-white/[0.02]">
                     <td className="p-3 text-gray-400">
                       {new Date(sn.synced_at).toLocaleString()}
                     </td>
                     <td className="p-3 font-semibold">
-                      {sn.account_username ? `@${sn.account_username}` : "—"}
-                    </td>
-                    <td className="p-3 font-mono text-[10px] text-gray-400">
-                      {sn.user_id}
+                      <div className="flex items-center gap-1.5">
+                        <span>{sn.account_username ? `@${sn.account_username}` : "—"}</span>
+                        {(sn.is_demo || sn.account_username === "krish_personal") && (
+                          <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[9px] font-bold">
+                            DEMO
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className="p-3 font-mono">{sn.followers_count}</td>
                     <td className="p-3 font-mono">{sn.following_count}</td>
-                    <td className="p-3 font-mono text-emerald-300">{sn.mutuals_count}</td>
+                    <td className="p-3 font-mono text-rose-300">
+                      {sn.not_following_back_count ??
+                        sn.not_following_back?.length ??
+                        0}
+                    </td>
+                    <td className="p-3 font-mono text-sky-300">
+                      {sn.you_dont_follow_back_count}
+                    </td>
+                    <td className="p-3 font-mono text-emerald-300">
+                      {sn.mutuals_count}
+                    </td>
                     <td className="p-3">{sn.source}</td>
+                    <td className="p-3">
+                      <button
+                        onClick={() => {
+                          setInspectUserId(sn.user_id);
+                          setInspectSnapIdx(0);
+                          setInspectSearch("");
+                        }}
+                        className="px-2.5 py-1 rounded-md bg-purple-600/25 border border-purple-400/40 text-purple-200 hover:bg-purple-600/40 text-[11px]"
+                      >
+                        View Lists
+                      </button>
+                    </td>
                   </tr>
                 ))}
-                {(data?.snapshots || []).length === 0 && (
+                {filteredSnapshots.length === 0 && (
                   <tr>
-                    <td colSpan={7} className="p-6 text-center text-gray-500">
-                      No snapshots stored yet.
+                    <td colSpan={9} className="p-6 text-center text-gray-500">
+                      No snapshots matched your filter.
                     </td>
                   </tr>
                 )}
@@ -688,6 +865,202 @@ export default function AdminConsolePage() {
                   ))}
                 </tbody>
               </table>
+            </div>
+          </div>
+        )}
+
+        {/* A-to-Z User Inspector Modal */}
+        {inspectUserId && (
+          <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+            <div className="w-full max-w-5xl max-h-[90vh] overflow-y-auto rounded-2xl border border-purple-500/40 bg-[#080b1c] p-6 text-white shadow-[0_0_60px_rgba(139,92,246,0.28)]">
+              <div className="flex items-start justify-between gap-4 border-b border-white/10 pb-4 mb-4">
+                <div>
+                  <div className="text-[11px] font-bold text-purple-300 uppercase">
+                    A-to-Z User Dossier
+                  </div>
+                  <h2 className="text-xl font-extrabold mt-0.5">
+                    {inspectedUser?.ig_username
+                      ? `@${inspectedUser.ig_username}`
+                      : activeInspectSnap?.account_username
+                        ? `@${activeInspectSnap.account_username}`
+                        : "User Account"}
+                  </h2>
+                  <p className="text-[11px] text-gray-400 font-mono mt-0.5">
+                    UUID: {inspectUserId}
+                    {inspectedUser?.ig_user_id ? ` · IG ID: ${inspectedUser.ig_user_id}` : ""}
+                  </p>
+                </div>
+                <button
+                  onClick={() => setInspectUserId(null)}
+                  className="px-3 py-1.5 rounded-lg border border-white/15 text-xs hover:bg-white/10"
+                >
+                  Close ✕
+                </button>
+              </div>
+
+              {inspectedUser && (
+                <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2.5 mb-5 text-xs">
+                  <div className="p-3 rounded-xl bg-white/[0.03] border border-white/10">
+                    <div className="text-gray-400 text-[10px]">Plan / Key</div>
+                    <div className="font-bold text-amber-300 mt-0.5">
+                      {inspectedUser.plan.toUpperCase()}
+                      {inspectedUser.pro_key_used ? ` (${inspectedUser.pro_key_used})` : ""}
+                    </div>
+                  </div>
+                  <div className="p-3 rounded-xl bg-white/[0.03] border border-white/10">
+                    <div className="text-gray-400 text-[10px]">Scans (Total/Mo)</div>
+                    <div className="font-bold mt-0.5">
+                      {inspectedUser.total_scans} / {inspectedUser.monthly_scans}
+                    </div>
+                  </div>
+                  <div className="p-3 rounded-xl bg-white/[0.03] border border-white/10">
+                    <div className="text-gray-400 text-[10px]">PDF Exports</div>
+                    <div className="font-bold mt-0.5">{inspectedUser.pdf_downloads}</div>
+                  </div>
+                  <div className="p-3 rounded-xl bg-white/[0.03] border border-white/10">
+                    <div className="text-gray-400 text-[10px]">Follow Back Rate</div>
+                    <div className="font-bold text-emerald-300 mt-0.5">
+                      {inspectMetrics ? `${inspectMetrics.followBackRate}%` : "—"}
+                    </div>
+                  </div>
+                  <div className="p-3 rounded-xl bg-white/[0.03] border border-white/10">
+                    <div className="text-gray-400 text-[10px]">Reciprocity / Fan</div>
+                    <div className="font-bold text-sky-300 mt-0.5">
+                      {inspectMetrics
+                        ? `${inspectMetrics.reciprocityScore}% · ${inspectMetrics.fanRatio}x`
+                        : "—"}
+                    </div>
+                  </div>
+                  <div className="p-3 rounded-xl bg-white/[0.03] border border-white/10">
+                    <div className="text-gray-400 text-[10px]">First / Last Seen</div>
+                    <div className="text-[10px] mt-0.5 text-gray-300">
+                      {new Date(inspectedUser.first_seen_at).toLocaleDateString()} →{" "}
+                      {new Date(inspectedUser.last_seen_at).toLocaleString()}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Snapshots Selector + Exact Follower Lists */}
+              <div className="mb-6">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                  <h3 className="text-sm font-bold">
+                    Stored Snapshots ({inspectedSnapshots.length})
+                  </h3>
+                  {inspectedSnapshots.length > 0 && (
+                    <select
+                      value={inspectSnapIdx}
+                      onChange={(e) => setInspectSnapIdx(Number(e.target.value) || 0)}
+                      className="px-3 py-1 rounded-lg bg-black/50 border border-white/15 text-xs"
+                    >
+                      {inspectedSnapshots.map((sn, i) => (
+                        <option key={sn.id} value={i}>
+                          {i === 0 ? "Latest · " : ""}
+                          {new Date(sn.synced_at).toLocaleString()} ({sn.followers_count}F /{" "}
+                          {sn.following_count}G)
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+
+                {activeInspectSnap ? (
+                  <div className="rounded-xl border border-white/10 bg-black/30 p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          onClick={() => setInspectListTab("nfb")}
+                          className={`px-3 py-1 rounded-lg text-xs border ${
+                            inspectListTab === "nfb"
+                              ? "border-rose-400 bg-rose-500/20 text-rose-200"
+                              : "border-white/10 text-gray-400"
+                          }`}
+                        >
+                          Doesn&apos;t Follow Back (
+                          {(activeInspectSnap.not_following_back || []).length})
+                        </button>
+                        <button
+                          onClick={() => setInspectListTab("ydfb")}
+                          className={`px-3 py-1 rounded-lg text-xs border ${
+                            inspectListTab === "ydfb"
+                              ? "border-sky-400 bg-sky-500/20 text-sky-200"
+                              : "border-white/10 text-gray-400"
+                          }`}
+                        >
+                          You Don&apos;t Follow Back (
+                          {(activeInspectSnap.you_dont_follow_back || []).length})
+                        </button>
+                        <button
+                          onClick={() => setInspectListTab("mutuals")}
+                          className={`px-3 py-1 rounded-lg text-xs border ${
+                            inspectListTab === "mutuals"
+                              ? "border-emerald-400 bg-emerald-500/20 text-emerald-200"
+                              : "border-white/10 text-gray-400"
+                          }`}
+                        >
+                          Mutuals ({(activeInspectSnap.mutuals || []).length})
+                        </button>
+                      </div>
+                      <input
+                        value={inspectSearch}
+                        onChange={(e) => setInspectSearch(e.target.value)}
+                        placeholder="Search username in snapshot..."
+                        className="px-3 py-1 rounded-lg bg-black/50 border border-white/15 text-xs w-52"
+                      />
+                    </div>
+                    <div className="flex flex-wrap gap-1.5 max-h-48 overflow-y-auto">
+                      {activeInspectList.map((person) => (
+                        <span
+                          key={person.username}
+                          className="px-2.5 py-1 rounded-full bg-white/[0.06] border border-white/10 text-xs text-gray-200"
+                        >
+                          @{person.username}
+                          {person.full_name ? ` (${person.full_name})` : ""}
+                        </span>
+                      ))}
+                      {activeInspectList.length === 0 && (
+                        <span className="text-xs text-gray-500">
+                          No detailed accounts in this list.
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                ) : (
+                  <p className="text-xs text-gray-500">
+                    No snapshots recorded for this user yet.
+                  </p>
+                )}
+              </div>
+
+              {/* Complete Activity Timeline */}
+              <div>
+                <h3 className="text-sm font-bold mb-2">
+                  User Activity Timeline ({inspectedLogs.length})
+                </h3>
+                <div className="rounded-xl border border-white/10 bg-black/30 max-h-56 overflow-y-auto divide-y divide-white/5 text-xs">
+                  {inspectedLogs.map((l) => (
+                    <div key={l.id} className="p-2.5 flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-500/20 text-purple-200">
+                          {l.event_type}
+                        </span>
+                        <span className="text-gray-400">{l.source}</span>
+                        <span className="font-mono text-[11px] text-gray-300">
+                          {JSON.stringify(l.details)}
+                        </span>
+                      </div>
+                      <span className="text-[11px] text-gray-500">
+                        {new Date(l.created_at).toLocaleString()}
+                      </span>
+                    </div>
+                  ))}
+                  {inspectedLogs.length === 0 && (
+                    <div className="p-4 text-center text-gray-500">
+                      No activity logs recorded for this user.
+                    </div>
+                  )}
+                </div>
+              </div>
             </div>
           </div>
         )}

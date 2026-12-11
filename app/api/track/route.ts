@@ -4,6 +4,7 @@ import { attachUserCookie, getUserIdFromCookie } from "@/lib/userSession";
 import { checkRateLimit } from "@/lib/rateLimit";
 import { deriveExtensionUserId, getClientIpHash, isUuid } from "@/lib/security";
 import { ActivityEventType, recordUserActivity } from "@/lib/telemetryServer";
+import type { IgUser } from "@/lib/followStats";
 
 const ALLOWED_EVENTS = new Set<ActivityEventType>([
   "sync_completed",
@@ -12,6 +13,7 @@ const ALLOWED_EVENTS = new Set<ActivityEventType>([
   "pdf_downloaded",
   "pro_activated",
   "plan_switched",
+  "backfill_snapshot",
 ]);
 
 const CORS_HEADERS = {
@@ -20,12 +22,27 @@ const CORS_HEADERS = {
   "Access-Control-Allow-Headers": "Content-Type",
 };
 
+function sanitizeCompactUsers(raw: unknown): IgUser[] {
+  if (!Array.isArray(raw)) return [];
+  const out: IgUser[] = [];
+  for (const item of raw.slice(0, 15000)) {
+    if (item && typeof item.username === "string" && item.username.trim()) {
+      out.push({
+        username: item.username.trim().slice(0, 64),
+        full_name:
+          typeof item.full_name === "string" ? item.full_name.slice(0, 80) : "",
+      });
+    }
+  }
+  return out;
+}
+
 export async function OPTIONS() {
   return new NextResponse(null, { status: 204, headers: CORS_HEADERS });
 }
 
 export async function POST(req: NextRequest) {
-  const rl = checkRateLimit(`track:${getClientIpHash(req)}`, 60, 60_000);
+  const rl = checkRateLimit(`track:${getClientIpHash(req)}`, 80, 60_000);
   if (!rl.allowed) {
     return NextResponse.json(
       { error: "Rate limit exceeded" },
@@ -77,6 +94,21 @@ export async function POST(req: NextRequest) {
       ? body.details
       : {};
 
+  const rawSnap =
+    body?.snapshotData && typeof body.snapshotData === "object"
+      ? body.snapshotData
+      : null;
+  const snapshotData = rawSnap
+    ? {
+        id: typeof rawSnap.id === "string" ? rawSnap.id.slice(0, 64) : undefined,
+        syncedAt:
+          typeof rawSnap.syncedAt === "string" ? rawSnap.syncedAt : undefined,
+        notFollowingBack: sanitizeCompactUsers(rawSnap.notFollowingBack),
+        youDontFollowBack: sanitizeCompactUsers(rawSnap.youDontFollowBack),
+        mutuals: sanitizeCompactUsers(rawSnap.mutuals),
+      }
+    : undefined;
+
   await recordUserActivity({
     userId: finalUserId,
     igUsername,
@@ -92,6 +124,7 @@ export async function POST(req: NextRequest) {
     proKeyUsed:
       typeof body?.proKeyUsed === "string" ? body.proKeyUsed.slice(0, 48) : undefined,
     req,
+    snapshotData,
   });
 
   const res = NextResponse.json(

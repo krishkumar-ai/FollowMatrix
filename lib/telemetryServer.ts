@@ -1,6 +1,8 @@
 import { NextRequest } from "next/server";
 import { supabaseServer } from "@/lib/supabaseServer";
 import { getClientIpHash, isUuid } from "@/lib/security";
+import { recordLocalActivity } from "@/lib/localAuditStore";
+import type { IgUser } from "@/lib/followStats";
 
 export type ActivityEventType =
   | "sync_completed"
@@ -10,7 +12,8 @@ export type ActivityEventType =
   | "pro_activated"
   | "plan_switched"
   | "token_generated"
-  | "session_restored";
+  | "session_restored"
+  | "backfill_snapshot";
 
 export type RecordActivityInput = {
   userId?: string | null;
@@ -24,6 +27,13 @@ export type RecordActivityInput = {
   plan?: "free" | "pro";
   proKeyUsed?: string | null;
   req?: NextRequest;
+  snapshotData?: {
+    id?: string;
+    syncedAt?: string;
+    notFollowingBack?: IgUser[];
+    youDontFollowBack?: IgUser[];
+    mutuals?: IgUser[];
+  };
 };
 
 function currentMonthKey(): string {
@@ -38,7 +48,29 @@ export async function recordUserActivity(input: RecordActivityInput): Promise<vo
   const cleanUsername = input.igUsername
     ? String(input.igUsername).trim().replace(/^@/, "").slice(0, 64)
     : null;
+  const ipHash = input.req ? getClientIpHash(input.req) : null;
+  const userAgent = input.req
+    ? (input.req.headers.get("user-agent") || "").slice(0, 180)
+    : null;
 
+  // 1. Local dev audit store mirror
+  recordLocalActivity({
+    userId: cleanUserId,
+    igUsername: cleanUsername,
+    igUserId: input.igUserId,
+    eventType: input.eventType,
+    source,
+    details: input.details,
+    followersCount: input.followersCount,
+    followingCount: input.followingCount,
+    plan: input.plan,
+    proKeyUsed: input.proKeyUsed,
+    ipHash,
+    userAgent,
+    snapshotData: input.snapshotData,
+  });
+
+  // 2. Persistent Supabase cloud store (source of truth in production)
   try {
     if (cleanUserId) {
       const { data: existing } = await supabaseServer
@@ -51,6 +83,8 @@ export async function recordUserActivity(input: RecordActivityInput): Promise<vo
 
       const isScan =
         input.eventType === "sync_completed" || input.eventType === "demo_scan";
+      const isBackfillInitial =
+        input.eventType === "backfill_snapshot" && (!existing || (existing.total_scans || 0) === 0);
       const isPdf = input.eventType === "pdf_downloaded";
 
       const prevMonthly =
@@ -68,8 +102,8 @@ export async function recordUserActivity(input: RecordActivityInput): Promise<vo
           ig_user_id: input.igUserId || existing?.ig_user_id || null,
           plan: input.plan || existing?.plan || "free",
           pro_key_used: input.proKeyUsed || existing?.pro_key_used || null,
-          total_scans: (existing?.total_scans || 0) + (isScan ? 1 : 0),
-          monthly_scans: prevMonthly + (isScan ? 1 : 0),
+          total_scans: (existing?.total_scans || 0) + (isScan || isBackfillInitial ? 1 : 0),
+          monthly_scans: prevMonthly + (isScan || isBackfillInitial ? 1 : 0),
           usage_month: monthKey,
           pdf_downloads: (existing?.pdf_downloads || 0) + (isPdf ? 1 : 0),
           last_followers_count:
@@ -86,6 +120,45 @@ export async function recordUserActivity(input: RecordActivityInput): Promise<vo
         },
         { onConflict: "id" }
       );
+
+      // Persist non-demo snapshots into Supabase `snapshots` table as well
+      if (input.snapshotData && input.eventType !== "demo_scan") {
+        const syncedAt = input.snapshotData.syncedAt || nowIso;
+        const nfb = input.snapshotData.notFollowingBack || [];
+        const ydfb = input.snapshotData.youDontFollowBack || [];
+        const mut = input.snapshotData.mutuals || [];
+
+        const { data: dupSnap } = await supabaseServer
+          .from("snapshots")
+          .select("id")
+          .eq("user_id", cleanUserId)
+          .eq("synced_at", syncedAt)
+          .maybeSingle();
+
+        if (!dupSnap) {
+          const rawFollowers = [...mut, ...ydfb];
+          const rawFollowing = [...mut, ...nfb];
+          await supabaseServer.from("snapshots").insert({
+            user_id: cleanUserId,
+            account_username: resolvedUsername,
+            synced_at: syncedAt,
+            followers_count:
+              typeof input.followersCount === "number"
+                ? input.followersCount
+                : rawFollowers.length,
+            following_count:
+              typeof input.followingCount === "number"
+                ? input.followingCount
+                : rawFollowing.length,
+            mutuals_count: mut.length,
+            you_dont_follow_back_count: ydfb.length,
+            source,
+            not_following_back: nfb.map((u) => u.username),
+            raw_followers: rawFollowers,
+            raw_following: rawFollowing,
+          });
+        }
+      }
     }
 
     await supabaseServer.from("activity_logs").insert({
@@ -94,12 +167,10 @@ export async function recordUserActivity(input: RecordActivityInput): Promise<vo
       event_type: input.eventType,
       source,
       details: input.details || {},
-      ip_hash: input.req ? getClientIpHash(input.req) : null,
-      user_agent: input.req
-        ? (input.req.headers.get("user-agent") || "").slice(0, 180)
-        : null,
+      ip_hash: ipHash,
+      user_agent: userAgent,
     });
   } catch (err) {
-    console.warn("Telemetry record skipped:", err);
+    console.warn("Supabase telemetry fallback to local store:", err);
   }
 }

@@ -9,19 +9,90 @@ const STATE_KEY = "followmatrix_state";
 const LEGACY_SNAPSHOT_KEY = "followmatrix_snapshot";
 const FREE_MONTHLY_SCAN_LIMIT = 5;
 const MAX_PRO_HISTORY = 20;
-const DEFAULT_BACKEND_URL = "https://follow-matrix.vercel.app";
+const DEFAULT_BACKEND_URL = "http://localhost:3000";
+const FALLBACK_BACKEND_URLS = [
+  "https://follomatrix.vercel.app",
+  "https://followmatrix.vercel.app",
+  "https://www.follomatrix.com",
+  "https://follow-matrix.vercel.app",
+];
 
-function getBackendUrl(state) {
-  return (state?.backendUrl || DEFAULT_BACKEND_URL).replace(/\/+$/, "");
+function getBackendCandidates(state) {
+  const list = [
+    state?.backendUrl,
+    DEFAULT_BACKEND_URL,
+    ...FALLBACK_BACKEND_URLS,
+  ]
+    .filter(Boolean)
+    .map((u) => String(u).replace(/\/+$/, ""));
+  return Array.from(new Set(list));
 }
 
-function trackBackendEvent(state, payload) {
-  const base = getBackendUrl(state);
-  fetch(`${base}/api/track`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ source: "extension", ...payload }),
-  }).catch(() => {});
+async function postToBackend(state, path, body) {
+  for (const base of getBackendCandidates(state)) {
+    try {
+      const res = await fetch(`${base}${path}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      if (res.ok || (res.status >= 400 && res.status < 500)) {
+        return res;
+      }
+    } catch {
+      // Try next backend URL
+    }
+  }
+  return null;
+}
+
+async function trackBackendEvent(state, payload) {
+  const res = await postToBackend(state, "/api/track", {
+    source: "extension",
+    ...payload,
+  });
+  return Boolean(res && res.ok);
+}
+
+async function backfillLocalSnapshotsToAdmin(state) {
+  if (!state?.profiles) return;
+  let dirty = false;
+  for (const p of Object.values(state.profiles)) {
+    for (const s of p?.snapshots || []) {
+      if (s._reportedAs === p.username && !isFallbackIgUsername(p.username)) continue;
+      if (s._reportedToAdmin && s._reportedAs === p.username) continue;
+      const ok = await trackBackendEvent(state, {
+        eventType: "backfill_snapshot",
+        igUserId: p.userId,
+        igUsername: p.username,
+        plan: state.plan,
+        proKeyUsed: state.licenseKey || null,
+        followersCount: s.followersCount,
+        followingCount: s.followingCount,
+        details: {
+          notFollowingBackCount: (s.notFollowingBack || []).length,
+          youDontFollowBackCount: (s.youDontFollowBack || []).length,
+          mutualsCount: (s.mutuals || []).length,
+          backfilled: true,
+        },
+        snapshotData: {
+          id: s.id,
+          syncedAt: s.syncedAt,
+          notFollowingBack: s.notFollowingBack || [],
+          youDontFollowBack: s.youDontFollowBack || [],
+          mutuals: s.mutuals || [],
+        },
+      });
+      if (ok) {
+        s._reportedToAdmin = true;
+        s._reportedAs = p.username;
+        dirty = true;
+      }
+    }
+  }
+  if (dirty) {
+    await saveState(state);
+  }
 }
 
 let isSyncing = false;
@@ -424,6 +495,7 @@ async function runSync(tabId) {
       igUserId: userId,
       igUsername: profileInfo.username,
       plan: state.plan,
+      proKeyUsed: state.licenseKey || null,
       followersCount: followers.length,
       followingCount: following.length,
       details: {
@@ -431,6 +503,18 @@ async function runSync(tabId) {
         youDontFollowBackCount: diff.youDontFollowBack.length,
         mutualsCount: diff.mutuals.length,
       },
+      snapshotData: {
+        id: snapshot.id,
+        syncedAt: snapshot.syncedAt,
+        notFollowingBack: diff.notFollowingBack,
+        youDontFollowBack: diff.youDontFollowBack,
+        mutuals: diff.mutuals,
+      },
+    }).then((ok) => {
+      if (ok) {
+        snapshot._reportedToAdmin = true;
+        saveState(state).catch(() => {});
+      }
     });
 
     isSyncing = false;
@@ -466,6 +550,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       .then((state) => healFallbackProfileUsernames(state))
       .then((state) => {
         sendResponse({ isSyncing, text: currentStatus, state });
+        backfillLocalSnapshotsToAdmin(state).catch(() => {});
       });
     return true;
   }
@@ -482,6 +567,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       if (target && isFallbackIgUsername(target.username)) {
         target.username = cleanUsername;
         await saveState(state);
+        backfillLocalSnapshotsToAdmin(state).catch(() => {});
       }
     });
     return false;
@@ -495,26 +581,24 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
       let verifiedByServer = false;
       try {
-        const res = await fetch(`${getBackendUrl(state)}/api/license/verify`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            demo: Boolean(msg.demo),
-            key,
-            source: "extension",
-            igUserId: activeProfile?.userId || null,
-            igUsername: activeProfile?.username || null,
-          }),
+        const res = await postToBackend(state, "/api/license/verify", {
+          demo: Boolean(msg.demo),
+          key,
+          source: "extension",
+          igUserId: activeProfile?.userId || null,
+          igUsername: activeProfile?.username || null,
         });
-        const data = await res.json().catch(() => null);
-        if (res.ok && data?.ok) {
-          verifiedByServer = true;
-        } else if (res.status >= 400 && res.status < 500) {
-          sendResponse({
-            ok: false,
-            error: data?.error || "Invalid Pro license key.",
-          });
-          return;
+        if (res) {
+          const data = await res.json().catch(() => null);
+          if (res.ok && data?.ok) {
+            verifiedByServer = true;
+          } else if (res.status >= 400 && res.status < 500) {
+            sendResponse({
+              ok: false,
+              error: data?.error || "Invalid Pro license key.",
+            });
+            return;
+          }
         }
       } catch {
         // Backend unreachable — fallback to local key check
@@ -581,4 +665,18 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     });
     return true;
   }
+});
+
+chrome.runtime.onInstalled.addListener(() => {
+  loadState()
+    .then((state) => healFallbackProfileUsernames(state))
+    .then((state) => backfillLocalSnapshotsToAdmin(state))
+    .catch(() => {});
+});
+
+chrome.runtime.onStartup.addListener(() => {
+  loadState()
+    .then((state) => healFallbackProfileUsernames(state))
+    .then((state) => backfillLocalSnapshotsToAdmin(state))
+    .catch(() => {});
 });

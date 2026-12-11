@@ -6,6 +6,7 @@ import { attachUserCookie, getUserIdFromCookie } from "@/lib/userSession";
 import { checkRateLimit } from "@/lib/rateLimit";
 import { deriveExtensionUserId, getClientIpHash } from "@/lib/security";
 import { recordUserActivity } from "@/lib/telemetryServer";
+import { readLocalAuditDb, writeLocalAuditDb } from "@/lib/localAuditStore";
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -59,15 +60,20 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  // Check Supabase pro_licenses table first
   let planTier = "demo";
+  let checkedInDb = false;
+
+  // 1. Check Supabase pro_licenses (strict in production when table is reachable)
   const { data: licenseRow, error: licErr } = await supabaseServer
     .from("pro_licenses")
     .select("key_code, plan_tier, max_uses, used_count, active, expires_at")
     .eq("key_code", keyToCheck)
     .maybeSingle();
 
-  if (!licErr && licenseRow) {
+  const supabaseLicensesReachable = !licErr;
+
+  if (supabaseLicensesReachable && licenseRow) {
+    checkedInDb = true;
     if (!licenseRow.active) {
       return NextResponse.json(
         { ok: false, error: "This license key has been deactivated." },
@@ -89,20 +95,52 @@ export async function POST(req: NextRequest) {
         { status: 403, headers: CORS_HEADERS }
       );
     }
-
     planTier = licenseRow.plan_tier || "pro";
     await supabaseServer
       .from("pro_licenses")
       .update({ used_count: (licenseRow.used_count || 0) + 1 })
       .eq("key_code", licenseRow.key_code);
-  } else {
-    // Fallback if schema hasn't seeded custom keys or key isn't in pro_licenses
-    if (!isValidProKey(keyToCheck)) {
-      return NextResponse.json(
-        { ok: false, error: "Invalid Pro license key. Try demo key: FM-PRO-2026" },
-        { status: 401, headers: CORS_HEADERS }
-      );
+  }
+
+  // 2. Check localAuditStore licenses (syncs usage locally & covers local-generated keys)
+  const localDb = readLocalAuditDb();
+  const localLic = localDb.licenses[keyToCheck];
+  if (localLic) {
+    if (!checkedInDb) {
+      checkedInDb = true;
+      if (!localLic.active) {
+        return NextResponse.json(
+          { ok: false, error: "This license key has been deactivated." },
+          { status: 403, headers: CORS_HEADERS }
+        );
+      }
+      if (
+        localLic.expires_at &&
+        new Date(localLic.expires_at).getTime() < Date.now()
+      ) {
+        return NextResponse.json(
+          { ok: false, error: "This license key has expired." },
+          { status: 403, headers: CORS_HEADERS }
+        );
+      }
+      if (localLic.used_count >= localLic.max_uses) {
+        return NextResponse.json(
+          { ok: false, error: "This license key has reached its activation limit." },
+          { status: 403, headers: CORS_HEADERS }
+        );
+      }
+      planTier = localLic.plan_tier || "pro";
     }
+    localLic.used_count = (localLic.used_count || 0) + 1;
+    writeLocalAuditDb(localDb);
+  }
+
+  // Strict enforcement when Supabase pro_licenses is reachable: key must exist in DB
+  if (!checkedInDb && (supabaseLicensesReachable || !isValidProKey(keyToCheck))) {
+    return NextResponse.json(
+      { ok: false, error: "Invalid or unregistered Pro license key." },
+      { status: 401, headers: CORS_HEADERS }
+    );
   }
 
   await recordUserActivity({

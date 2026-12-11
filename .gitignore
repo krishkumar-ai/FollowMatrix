@@ -12,6 +12,7 @@ next-env.d.ts
 # local env files (never commit secrets!)
 .env
 .env*.local
+.followmatrix-audit.json
 
 # vercel
 .vercel

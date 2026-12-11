@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { nanoid } from "nanoid";
 import { supabaseServer } from "@/lib/supabaseServer";
 import { verifyAdminCookie } from "@/lib/security";
+import { clearDemoAuditData, readLocalAuditDb, writeLocalAuditDb } from "@/lib/localAuditStore";
 
 export async function POST(req: NextRequest) {
   if (!verifyAdminCookie(req)) {
@@ -11,16 +12,35 @@ export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => ({}));
   const action = body?.action;
 
+  if (action === "clear_demo") {
+    clearDemoAuditData();
+    await supabaseServer
+      .from("app_users")
+      .delete()
+      .eq("ig_username", "krish_personal")
+      .then(() => {}, () => {});
+    await supabaseServer
+      .from("activity_logs")
+      .delete()
+      .or("event_type.eq.demo_scan,ig_username.eq.krish_personal")
+      .then(() => {}, () => {});
+    return NextResponse.json({ ok: true });
+  }
+
+  const db = readLocalAuditDb();
+
   if (action === "toggle") {
     const keyCode = String(body?.keyCode || "").trim().toUpperCase();
     const active = Boolean(body?.active);
-    const { error } = await supabaseServer
+    if (db.licenses[keyCode]) {
+      db.licenses[keyCode].active = active;
+      writeLocalAuditDb(db);
+    }
+    await supabaseServer
       .from("pro_licenses")
       .update({ active })
-      .eq("key_code", keyCode);
-    if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 });
-    }
+      .eq("key_code", keyCode)
+      .then(() => {}, () => {});
     return NextResponse.json({ ok: true });
   }
 
@@ -40,7 +60,21 @@ export async function POST(req: NextRequest) {
       : null;
   const notes = typeof body?.notes === "string" ? body.notes.slice(0, 140) : "";
 
-  const { data, error } = await supabaseServer
+  const newLic = {
+    key_code: customCode,
+    plan_tier: planTier,
+    max_uses: maxUses,
+    used_count: 0,
+    active: true,
+    expires_at: expiresAt,
+    notes,
+    created_at: new Date().toISOString(),
+  };
+
+  db.licenses[customCode] = newLic;
+  writeLocalAuditDb(db);
+
+  await supabaseServer
     .from("pro_licenses")
     .insert({
       key_code: customCode,
@@ -50,14 +84,9 @@ export async function POST(req: NextRequest) {
       expires_at: expiresAt,
       notes,
     })
-    .select()
-    .single();
+    .then(() => {}, () => {});
 
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
-  }
-
-  return NextResponse.json({ ok: true, license: data });
+  return NextResponse.json({ ok: true, license: newLic });
 }
 
 export async function PATCH(req: NextRequest) {
@@ -73,14 +102,17 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ error: "userId is required" }, { status: 400 });
   }
 
-  const { error } = await supabaseServer
+  const db = readLocalAuditDb();
+  if (db.users[userId]) {
+    db.users[userId].plan = plan;
+    writeLocalAuditDb(db);
+  }
+
+  await supabaseServer
     .from("app_users")
     .update({ plan })
-    .eq("id", userId);
-
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
-  }
+    .eq("id", userId)
+    .then(() => {}, () => {});
 
   return NextResponse.json({ ok: true, userId, plan });
 }

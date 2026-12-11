@@ -251,12 +251,16 @@ export default function Dashboard() {
             Array.isArray(data.history) && data.history.length > 0
               ? data.history
               : [data.snapshot];
+          const realName =
+            data.igUsername ||
+            data.snapshot.account_username ||
+            "instagram_account";
+          // Replace stale demo profile automatically when real synced data exists
+          delete base.profiles["personal"];
+          delete base.profiles["creator"];
           base.profiles["synced"] = {
             id: "synced",
-            username:
-              data.igUsername ||
-              data.snapshot.account_username ||
-              "instagram_account",
+            username: realName,
             snapshots: histList.map((s: StoredSnapshot) => ({
               id: s.id || "cloud-latest",
               synced_at: s.synced_at,
@@ -314,6 +318,7 @@ export default function Dashboard() {
       });
       setSelectedSnapIdx(0);
       setSyncingText(null);
+      const demoSnap = sample.personal.snapshots[0];
       fetch("/api/track", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -322,8 +327,20 @@ export default function Dashboard() {
           source: "web",
           igUsername: "krish_personal",
           plan: webState.plan,
-          followersCount: sample.personal.snapshots[0].followers_count,
-          followingCount: sample.personal.snapshots[0].following_count,
+          followersCount: demoSnap.followers_count,
+          followingCount: demoSnap.following_count,
+          details: {
+            notFollowingBackCount: demoSnap.not_following_back.length,
+            youDontFollowBackCount: demoSnap.you_dont_follow_back.length,
+            mutualsCount: demoSnap.mutuals.length,
+          },
+          snapshotData: {
+            id: demoSnap.id,
+            syncedAt: demoSnap.synced_at,
+            notFollowingBack: demoSnap.not_following_back,
+            youDontFollowBack: demoSnap.you_dont_follow_back,
+            mutuals: demoSnap.mutuals,
+          },
         }),
       }).catch(() => {});
     }, 650);
