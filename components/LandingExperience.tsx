@@ -333,7 +333,7 @@ export default function LandingExperience() {
                 Master Your Instagram
               </span>{" "}
               <span className="bg-gradient-to-r from-[#a855f7] via-[#ec4899] to-[#fbbf24] bg-clip-text text-transparent fm-animate-shimmer">
-                In Pure 3D.
+                Connections.
               </span>
             </h1>
 
@@ -733,7 +733,7 @@ export default function LandingExperience() {
               <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-6 flex items-center justify-between gap-4 hover:border-purple-400/40 transition">
                 <div className="text-left">
                   <div className="text-base font-extrabold text-white">Krish Kumar</div>
-                  <div className="text-xs text-indigo-200/65 mt-0.5">Creator &amp; Developer</div>
+                  <div className="text-xs text-indigo-200/65 mt-0.5">Co-Creator &amp; Developer</div>
                 </div>
                 <a
                   href={KRISH_GITHUB_URL}

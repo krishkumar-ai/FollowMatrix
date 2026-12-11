@@ -2,9 +2,9 @@ import "./globals.css";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "FOLLOWMATRIX — Next-Gen 3D Instagram Analytics",
+  title: "FOLLOWMATRIX — Master Your Instagram Connections",
   description:
-    "Discover who doesn't follow you back, mutuals, and follow trends in a luxury 3D Cosmic Dashboard — 100% browser-local.",
+    "Discover who doesn't follow you back, mutuals, and follow trends in a luxury Instagram Analytics Extension — 100% browser-local.",
   icons: {
     icon: "/extension-icon.png",
   },
