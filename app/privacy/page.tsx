@@ -47,12 +47,12 @@ export default function PrivacyPolicy() {
           <p>
             Questions or support requests can be opened via the project repository at{" "}
             <a
-              href="https://github.com/krishkumar-ai/FollowMatrix"
+              href="https://github.com/Rajput-verse/FollowMatrix"
               target="_blank"
               rel="noopener noreferrer"
               className="underline text-white"
             >
-              github.com/krishkumar-ai/FollowMatrix
+              github.com/Rajput-verse/FollowMatrix
             </a>
             .
           </p>
