@@ -9,9 +9,9 @@ const STATE_KEY = "followmatrix_state";
 const LEGACY_SNAPSHOT_KEY = "followmatrix_snapshot";
 const FREE_MONTHLY_SCAN_LIMIT = 5;
 const MAX_PRO_HISTORY = 20;
-const DEFAULT_BACKEND_URL = "http://localhost:3000";
+const DEFAULT_BACKEND_URL = "https://follomatrix.vercel.app";
 const FALLBACK_BACKEND_URLS = [
-  "https://follomatrix.vercel.app",
+  "http://localhost:3000",
   "https://followmatrix.vercel.app",
   "https://www.follomatrix.com",
   "https://follow-matrix.vercel.app",
